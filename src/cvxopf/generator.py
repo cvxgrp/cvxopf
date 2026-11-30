@@ -38,11 +38,12 @@ Import chain:
 from __future__ import annotations
 
 from dataclasses import dataclass
+from collections.abc import Mapping
 
 import numpy as np
 import cvxpy as cp
 
-from cvxopf.cost import poly_cost_expr
+from cvxopf.cost import poly_cost_expr, polynomial_series_cost_expr
 
 
 # MATPOWER column indices (gen and gencost tables)
@@ -111,6 +112,25 @@ class DispatchableGenerator:
     vg : float
         Voltage setpoint (p.u.), used by AC when enforce_vset is True.
         Default 1.0.
+    constant_cost_series, linear_cost_series, quadratic_cost_series : tuple or None
+        Optional chronological replacements for c0, c1 and c2 respectively.
+        Each supplied series must contain exactly one finite real value per
+        interval (one for a single-step build). Polynomial costs only; c2 must
+        stay nonnegative. Omitted series retain the static coefficient, or
+        zero if absent. With power in MW, c0 is $/h, c1 is $/MWh and c2 is
+        $/(MW^2 h). Costs are integrated by the builder's delta in hours.
+    p_min_mw_series, p_max_mw_series, q_min_mvar_series, q_max_mvar_series : tuple or None
+        Optional chronological replacements for the corresponding static
+        bounds, in MW or MVAr. Effective lower/upper bounds must be ordered
+        in every interval. Status 0 still forces all power bounds to zero.
+        Reactive limits apply only to AC/SOCP.
+
+    Notes
+    -----
+    Series are copied during construction, in problem-time order, with no
+    calendar conversion, cycling or truncation. MATPOWER serialization stores
+    only static values. Hierarchical control and the static marginal-cost
+    diagnostic reject series until temporal slicing is supported.
     """
 
     bus: int
@@ -125,6 +145,103 @@ class DispatchableGenerator:
     shutdown: float = 0.0
     status: int = 1
     vg: float = 1.0
+    constant_cost_series: tuple[float, ...] | None = None
+    linear_cost_series: tuple[float, ...] | None = None
+    quadratic_cost_series: tuple[float, ...] | None = None
+    p_min_mw_series: tuple[float, ...] | None = None
+    p_max_mw_series: tuple[float, ...] | None = None
+    q_min_mvar_series: tuple[float, ...] | None = None
+    q_max_mvar_series: tuple[float, ...] | None = None
+
+
+_COST_SERIES = ("constant_cost_series", "linear_cost_series", "quadratic_cost_series")
+_BOUND_SERIES = {
+    "Pgmin": "p_min_mw_series", "Pgmax": "p_max_mw_series",
+    "Qgmin": "q_min_mvar_series", "Qgmax": "q_max_mvar_series",
+}
+
+
+def has_time_series(generators: list) -> bool:
+    """Whether a fleet needs temporal data rather than static diagnostics."""
+    return any(getattr(g, name) is not None for g in generators
+               for name in (*_COST_SERIES, *_BOUND_SERIES.values()))
+
+
+def _series(value, steps: int, index: int, name: str) -> np.ndarray:
+    """Snapshot one finite chronological series; never infer alignment."""
+    label = f"Generator {index}: {name}"
+    try:
+        source = np.asarray(value)
+        if source.dtype.kind not in "iuf":
+            raise ValueError("expected real numbers")
+        values = np.array(source, dtype=float, copy=True)
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{label} must contain finite real numbers") from exc
+    if values.shape != (steps,) or not np.isfinite(values).all():
+        raise ValueError(f"{label} must be finite with shape ({steps},)")
+    return values
+
+
+def _prepare_series(generators: list, prepared: dict, steps: int, base: float) -> None:
+    """Prepare only opted-in channels, retaining the static construction path."""
+    for key, name in _BOUND_SERIES.items():
+        if not any(getattr(g, name) is not None for g in generators):
+            continue
+        values = np.tile(prepared[key], (steps, 1))
+        for k, g in enumerate(generators):
+            source = getattr(g, name)
+            if source is not None:
+                series = _series(source, steps, k, name)
+                values[:, k] = series / base if g.status == 1 else 0.0
+        prepared[f"{key}_series"] = values
+    for lower, upper in (("Pgmin", "Pgmax"), ("Qgmin", "Qgmax")):
+        lo = prepared.get(f"{lower}_series", prepared[lower])
+        hi = prepared.get(f"{upper}_series", prepared[upper])
+        if np.any(lo > hi):
+            raise ValueError(f"Generator series must satisfy {lower} <= {upper} at every step")
+
+    if not any(getattr(g, name) is not None for g in generators for name in _COST_SERIES):
+        return
+    # Remove each overridden static monomial before adding its replacement.
+    # Subtracting a static quadratic expression could violate DCP even when
+    # the resulting physical coefficient is nonnegative.
+    static = prepared["gencost"].copy()
+    for power, name in enumerate(_COST_SERIES):
+        if not any(getattr(g, name) is not None for g in generators):
+            continue
+        values = np.zeros((len(generators), steps))
+        for k, g in enumerate(generators):
+            source = getattr(g, name)
+            if source is None:
+                continue
+            if g.cost_type != "polynomial":
+                raise ValueError(f"Generator {k}: {name} requires polynomial cost")
+            series = _series(source, steps, k, name)
+            if power == 2 and np.any(series < 0):
+                raise ValueError(f"Generator {k}: quadratic_cost_series must be >= 0")
+            values[k] = series
+            n = int(static[k, _COST_NCOST])
+            if power < n:
+                static[k, 4 + n - 1 - power] = 0.0
+        prepared[f"generator_{name}"] = values
+    prepared["_generator_static_gencost"] = static
+
+
+def prepared_cost_rate(
+    prepared: Mapping[str, object], power_mw: cp.Expression, *, step: int | None = None,
+) -> cp.Expression:
+    """One scalar or time-vectorized rate using the same prepared monomials."""
+    static = prepared.get("_generator_static_gencost", prepared["gencost"])
+    rate = (gen_cost_expr(static, power_mw) if step is not None
+            else horizon_cost_rate(static, power_mw, power_mw.shape[1]))
+    coefficients = {
+        power: (prepared[f"generator_{name}"] if step is None
+                else prepared[f"generator_{name}"][:, step])
+        for power, name in enumerate(_COST_SERIES) if f"generator_{name}" in prepared
+    }
+    if coefficients:
+        rate = rate + polynomial_series_cost_expr(coefficients, power_mw)
+    return rate
 
 
 def max_generation_marginal_cost(
@@ -141,6 +258,8 @@ def max_generation_marginal_cost(
     """
     if not generators:
         raise ValueError("generators must contain at least one generator")
+    if has_time_series(generators):
+        raise ValueError("Static marginal-cost diagnostic does not support generator time series")
     bounds: list[float] = []
     active_count = 0
     for index, generator in enumerate(generators):
@@ -401,11 +520,12 @@ def _prepare_data(
     nb: int,
     ext_to_int: dict,
     ext_bus_ids: set,
+    *, horizon_steps: int = 1,
 ) -> dict:
     """Validate and prepare formulation-independent generator data."""
     _validate_generators(generators, ext_bus_ids)
     Pgmin, Pgmax, Qgmin, Qgmax = generator_bounds(generators, baseMVA)
-    return {
+    prepared = {
         "ng": len(generators),
         "generators": generators,
         "Cg": make_generator_incidence(generators, nb, ext_to_int),
@@ -425,6 +545,8 @@ def _prepare_data(
         "Qgmax": Qgmax,
         "gencost": generator_gencost(generators),
     }
+    _prepare_series(generators, prepared, horizon_steps, baseMVA)
+    return prepared
 
 
 def _build_metadata(prepared: dict, *, reactive: bool) -> dict:
@@ -439,16 +561,21 @@ def _build_metadata(prepared: dict, *, reactive: bool) -> dict:
     )
     if reactive:
         keys += ("Qgmin", "Qgmax")
-    return {key: prepared[key] for key in keys}
+    metadata = {key: prepared[key] for key in keys}
+    for key in keys:
+        if f"{key}_series" in prepared:
+            metadata[f"{key}_series"] = prepared[f"{key}_series"]
+    return metadata
 
 
 def generator_gencost(gens: list) -> np.ndarray:
     """
     Serialize generator cost data to a MATPOWER gencost array.
 
-    This function translates data only. Polynomial and PWL cost modeling stays
-    in cost.poly_cost_expr. Rows are padded to the widest row, as MATPOWER does
-    for mixed cost models.
+    This function translates static data only; optional coefficient series
+    cannot be encoded in MATPOWER and are not preserved by a round trip.
+    Polynomial and PWL cost modeling stays in cost.py. Rows are padded to the
+    widest row, as MATPOWER does for mixed cost models.
     """
     rows = []
     for g in gens:
@@ -479,7 +606,7 @@ def generator_gencost(gens: list) -> np.ndarray:
 
 
 def generator_matpower_gen(gens: list, baseMVA: float) -> np.ndarray:
-    """Serialize generators to a MATPOWER gen array with 21 columns."""
+    """Serialize static generator values to MATPOWER; omit bound series."""
     gen = np.zeros((len(gens), 21))
     for k, g in enumerate(gens):
         gen[k, _GEN_BUS] = g.bus

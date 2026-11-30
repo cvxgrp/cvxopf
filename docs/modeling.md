@@ -58,10 +58,11 @@ Dispatch depends on the physical system and its costs:
 - load-shedding cost; and
 - the energy already stored at the start of each interval.
 
-There is no built-in input for a market-price time series. Instead, the model
-represents generation costs, available resources, network restrictions and
-the cost of unserved load directly. This is useful for outage and recovery
-studies, where historical prices may describe a very different physical system.
+A dispatchable generator can represent grid energy at a chronological market
+price through `linear_cost_series`. Generation costs, available resources,
+network restrictions and the cost of unserved load remain explicit model
+inputs. Historical market prices may describe a different physical system
+from the outage or recovery scenario being studied.
 
 Tariffs or contracts can be represented through explicitly defined costs or
 constraints when they are part of the question being studied.
@@ -374,6 +375,46 @@ build = build_opf(network_case, formulation="ac", generators=generators)
 If you omit `generators=`, the builder reads the MATPOWER `gen` and `gencost`
 tables. A supplied generator list replaces those tables, which may then be
 absent. Building a problem does not modify the input case dictionary.
+
+#### Time-dependent coefficients and capacity
+
+Optional `constant_cost_series`, `linear_cost_series` and `quadratic_cost_series`
+replace c0/c1/c2 independently; omitted terms keep their static values (zero
+if absent). Polynomial costs only, with nonnegative c2. Similarly,
+`p_min_mw_series`, `p_max_mw_series`, `q_min_mvar_series` and `q_max_mvar_series`
+replace static bounds. Bounds must stay ordered each interval; status 0 still
+forces zero power. For an outage with positive static Pmin, supply both P
+bound series. Reactive limits apply to AC/SOCP.
+
+Start with the generators imported from an existing MATPOWER case:
+
+```python
+from cvxopf import gen_from_matpower, build_opf_multistep
+
+generators = gen_from_matpower(case["gen"], case["gencost"])
+generators[0].linear_cost_series = (20.0, 50.0, 20.0)  # $/MWh
+generators[0].p_max_mw_series = (100.0, 50.0, 100.0)  # MW
+build = build_opf_multistep(
+    case, df_P, T=3, formulation="lossy_dc", generators=generators,
+)
+```
+
+Each series must contain exactly `T` finite real values in problem-time order,
+or one value for `build_opf`. Inputs are copied at build time. Tariff calendars
+and unit conversions belong in the application; prices in $/kWh need a factor
+of 1,000 to become $/MWh. Zero and negative prices are allowed. A signed
+generator settles positive and negative power at the same price.
+
+Shared assembly integrates `c0[t] + c1[t]*Pg_MW[t] + c2[t]*Pg_MW[t]**2` by
+`delta` in hours. The integrated cost is `build.expressions["generator_cost"]`.
+Effective bounds are published as `Pgmin_series`, `Pgmax_series`, `Qgmin_series`
+and `Qgmax_series` in `build.data`, with shape `(T, ng)` in per-unit. Static
+keys and MATPOWER `gen`/`gencost` serialization retain only static values;
+keep trajectories separately and reattach them after loading a case.
+
+Standalone builds support all formulations and both temporal assemblies,
+including supported numerical preparation. Hierarchical control and the
+static `max_generation_marginal_cost` diagnostic reject generator series.
 
 ## Multi-step example
 

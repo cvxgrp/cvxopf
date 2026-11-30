@@ -9,6 +9,26 @@ import warnings
 import numpy as np
 import cvxpy as cp
 
+def polynomial_series_cost_expr(coefficients: dict[int, np.ndarray], power_mw) -> cp.Expression:
+    """Sum prepared c0/c1/c2 monomials over devices, preserving the time axis.
+
+    Coefficients have the same device-first shape as power. Their validation
+    belongs to the generator component; nonnegative c2 makes this DCP-convex.
+    """
+    rate = cp.Constant(0.0)
+    for degree, values in coefficients.items():
+        if degree == 0:
+            term = cp.Constant(values)
+        elif degree == 1:
+            term = cp.multiply(values, power_mw)
+        elif degree == 2:
+            term = cp.multiply(values, cp.square(power_mw))
+        else:
+            raise ValueError("generator cost series support only degree 0, 1 or 2")
+        rate = rate + cp.sum(term, axis=0)
+    return rate
+
+
 # MATPOWER gencost column indices
 MODEL = 0
 NCOST = 3

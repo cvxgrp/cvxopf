@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from cvxpy.reductions.solvers.defines import INSTALLED_SOLVERS
 
+from cvxopf.generator import has_time_series as generator_has_time_series
 from cvxopf.generator import DispatchableGenerator
 from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
@@ -553,6 +554,11 @@ class HierarchicalInputs:
         if not generators:
             raise ValueError(
                 "hierarchical control requires at least one explicit generator"
+            )
+        if generator_has_time_series(list(generators)):
+            raise ValueError(
+                "hierarchical control does not yet support generator time series; "
+                "window slicing and accounting are not implemented"
             )
         if not storage:
             raise ValueError("hierarchical control requires at least one storage unit")

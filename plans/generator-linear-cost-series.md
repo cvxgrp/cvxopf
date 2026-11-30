@@ -1,7 +1,10 @@
 # Time-varying generator prices
 
-**Status:** scope agreed by the owner on 2026-11-13; public implementation
-not started. This plan defines the next implementation slice.
+**Status:** implemented. The 2026-11-30 owner request supersedes the original
+affine-only, fixed-capacity scope below: optional series now replace c0/c1/c2
+and all four P/Q bounds. See [modeling guidance](../docs/modeling.md#time-dependent-coefficients-and-capacity)
+for the current API and limitations. Static behavior and archived input hashes
+are preserved. The full dev + notebook suite, Ruff and configured mypy passed.
 
 ## Purpose
 

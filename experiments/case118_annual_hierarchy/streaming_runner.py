@@ -22,6 +22,7 @@ from cvxpy.reductions.solvers.nlp_solvers.ipopt_nlpif import IPOPT
 from cvxpy.reductions.solvers.solving_chain import SolvingChain
 
 from cvxopf import (
+    DispatchableGenerator,
     HierarchicalInputs,
     HierarchicalPolicy,
     HierarchicalSolveConfig,
@@ -272,6 +273,16 @@ def _fingerprint_value(value: object) -> object:
             "shape": array.shape,
             "sha256": sha256(array.tobytes(order="C")).hexdigest(),
         }
+    if isinstance(value, DispatchableGenerator):
+        data = asdict(value)
+        # Optional temporal fields were added after the frozen static inputs.
+        # Omit only absent new fields; supplied trajectories remain fingerprinted
+        # so post-construction mutation cannot hide a changed model input.
+        for name in ("constant_cost_series", "linear_cost_series", "quadratic_cost_series",
+                     "p_min_mw_series", "p_max_mw_series", "q_min_mvar_series", "q_max_mvar_series"):
+            if data[name] is None:
+                del data[name]
+        return _fingerprint_value(data)
     if is_dataclass(value) and not isinstance(value, type):
         return _fingerprint_value(asdict(value))
     if isinstance(value, Mapping):

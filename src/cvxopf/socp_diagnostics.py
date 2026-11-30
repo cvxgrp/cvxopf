@@ -129,8 +129,10 @@ def _device_audit(build, results, inputs, tol):
     generators = units.get("generator", ())
     pg, qg = get("Pg", len(generators)), get("Qg", len(generators))
     base = inputs["case"]["baseMVA"]
-    box("generator_p", pg, a["Pgmin"] * base, a["Pgmax"] * base)
-    box("generator_q", qg, a["Qgmin"] * base, a["Qgmax"] * base, "MVAr")
+    box("generator_p", pg, a.get("Pgmin_series", a["Pgmin"]) * base,
+        a.get("Pgmax_series", a["Pgmax"]) * base)
+    box("generator_q", qg, a.get("Qgmin_series", a["Qgmin"]) * base,
+        a.get("Qgmax_series", a["Qgmax"]) * base, "MVAr")
     injection += (pg + 1j * qg) @ a["Cg"].T
 
     p, q = a["_load_p_mw_by_step"].copy(), a["_load_q_mvar_by_step"].copy()
