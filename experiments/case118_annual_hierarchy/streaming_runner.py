@@ -283,6 +283,12 @@ def _fingerprint_value(value: object) -> object:
             if data[name] is None:
                 del data[name]
         return _fingerprint_value(data)
+    if isinstance(value, StorageUnitIdeal):
+        data = asdict(value)
+        for name in ("apparent_power_rating_series", "capacity_series"):
+            if data[name] is None:
+                del data[name]
+        return _fingerprint_value(data)
     if is_dataclass(value) and not isinstance(value, type):
         return _fingerprint_value(asdict(value))
     if isinstance(value, Mapping):

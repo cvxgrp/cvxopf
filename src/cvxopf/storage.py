@@ -75,7 +75,7 @@ class StorageUnitIdeal:
     terminal_soc : float | None
         Optional terminal state-of-charge target in MWh. Required when either
         ``terminal_constraint`` or ``terminal_cost`` is configured; otherwise
-        must be None. Must lie in [0, capacity].
+        must be None. Must lie in [0, final effective capacity].
     terminal_constraint : {None, "equality", "shortfall"}
         Optional hard terminal policy. ``"equality"`` enforces
         ``soc[-1] == terminal_soc``. ``"shortfall"`` enforces zero terminal
@@ -96,6 +96,18 @@ class StorageUnitIdeal:
         builder publishes a collision-safe positional label such as
         ``"storage_0"``; that label is local to the build and is not a claim
         of stable cross-build identity.
+    apparent_power_rating_series : tuple or None
+        Maximum power rating at each time step (MVA in AC/SOCP, MW in DC).
+        Replaces apparent_power_rating independently of the energy limit.
+        Supply one finite nonnegative value per time step, or one value for
+        a single-step build. None uses the static rating.
+    capacity_series : tuple or None
+        Maximum allowed SoC in MWh at each time step:
+        ``0 <= results["soc"][t] <= capacity_series[t]`` for each unit.
+        This is independent of the power limit and does not limit energy
+        throughput during the step. Supply one finite nonnegative value per
+        time step. None uses the static capacity. The separately supplied
+        initial_soc remains bounded by the static capacity.
     """
     bus:                   int
     apparent_power_rating: float
@@ -107,6 +119,53 @@ class StorageUnitIdeal:
     terminal_cost:         str | None = None
     terminal_weight:       float | None = None
     device_id:             str | None = None
+    apparent_power_rating_series: tuple[float, ...] | None = None
+    capacity_series:        tuple[float, ...] | None = None
+
+
+_LIMIT_SERIES = ("apparent_power_rating_series", "capacity_series")
+
+
+def has_time_series(storage_units: list) -> bool:
+    """Whether storage limits require temporal slicing."""
+    return any(getattr(unit, name) is not None
+               for unit in storage_units for name in _LIMIT_SERIES)
+
+
+def _prepare_limit_series(
+    storage_units: list, prepared: dict, steps: int, prefix: str,
+) -> None:
+    """Snapshot opted-in limits, with static fallback for other fleet members."""
+    for name in _LIMIT_SERIES:
+        if not any(getattr(unit, name) is not None for unit in storage_units):
+            continue
+        key = f"{prefix}_{name}"
+        values = np.tile(prepared[key.removesuffix("_series")], (steps, 1))
+        for index, unit in enumerate(storage_units):
+            source = getattr(unit, name)
+            if source is None:
+                continue
+            label = f"Storage unit {index}: {name}"
+            try:
+                array = np.asarray(source)
+                if array.dtype.kind not in "iuf":
+                    raise ValueError("expected real numbers")
+                series = np.array(array, dtype=float, copy=True)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"{label} must contain finite real numbers") from exc
+            if series.shape != (steps,) or not np.isfinite(series).all():
+                raise ValueError(f"{label} must be finite with shape ({steps},)")
+            if np.any(series < 0):
+                raise ValueError(f"{label} must be >= 0")
+            values[:, index] = series
+        prepared[key] = values
+    capacity = prepared.get(f"{prefix}_capacity_series")
+    if capacity is not None:
+        for index, unit in enumerate(storage_units):
+            if unit.terminal_soc is not None and unit.terminal_soc > capacity[-1, index]:
+                raise ValueError(
+                    f"Storage unit {index}: terminal_soc must be <= final capacity_series"
+                )
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +298,9 @@ def _validate_storage(
                     f"Storage unit {i}: terminal_soc must be finite when a "
                     "terminal policy is configured"
                 )
-            if not 0 <= unit.terminal_soc <= unit.capacity:
+            if unit.terminal_soc < 0 or (
+                unit.capacity_series is None and unit.terminal_soc > unit.capacity
+            ):
                 raise ValueError(
                     f"Storage unit {i}: terminal_soc must satisfy "
                     f"0 <= terminal_soc <= capacity, got {unit.terminal_soc}"
@@ -399,13 +460,15 @@ def _prepare_data(
     nb: int,
     ext_to_int: dict,
     ext_bus_ids: set,
+    *,
+    horizon_steps: int = 1,
 ) -> dict:
     """Validate and prepare formulation-independent storage data."""
     _validate_storage(storage_units, ext_bus_ids)
     device_ids, device_id_is_explicit = _storage_device_identity(
         storage_units
     )
-    return {
+    prepared = {
         "ns": len(storage_units),
         "Cs": _make_storage_incidence_matrix(
             storage_units, nb, ext_to_int
@@ -417,6 +480,8 @@ def _prepare_data(
         "storage_device_id_is_explicit": device_id_is_explicit,
         **_storage_static_data(storage_units),
     }
+    _prepare_limit_series(storage_units, prepared, horizon_steps, "storage")
+    return prepared
 
 
 def _build_metadata(prepared: dict) -> dict:
@@ -437,7 +502,10 @@ def _build_metadata(prepared: dict) -> dict:
         "storage_terminal_cost",
         "storage_terminal_weight",
     )
-    return {key: prepared[key] for key in keys}
+    return {key: prepared[key] for key in keys} | {
+        f"storage_{name}": prepared[f"storage_{name}"]
+        for name in _LIMIT_SERIES if f"storage_{name}" in prepared
+    }
 
 
 def ac_injections(
@@ -493,22 +561,26 @@ def ac_operating_constraints(
     *,
     normalize_limits: bool = False,
     use_soc: bool = False,
+    rating: np.ndarray | None = None,
+    capacity: np.ndarray | None = None,
 ) -> list:
     """AC inverter circle and per-step state-of-charge bounds."""
     data = _storage_static_data(storage_units)
-    if normalize_limits:
-        constraints = _normalized_capability_constraints(
-            b, b_q, data["storage_apparent_power_rating"], use_soc
+    rating = data["storage_apparent_power_rating"] if rating is None else rating
+    capacity = data["storage_capacity"] if capacity is None else capacity
+    if normalize_limits or np.any(rating == 0):
+        constraints = _capability_constraints(
+            b, b_q, rating, normalize_limits, use_soc
         )
     else:
         constraints = [
             cp.sum_squares(cp.vstack([b[s], b_q[s]]))
-            <= data["storage_apparent_power_rating"][s] ** 2
+            <= rating[s] ** 2
             for s in range(len(storage_units))
         ]
     constraints += [
         soc >= 0.0,
-        soc <= data["storage_capacity"],
+        soc <= capacity,
     ]
     return constraints
 
@@ -516,26 +588,43 @@ def ac_operating_constraints(
 def vectorized_ac_operating_constraints(
     storage_units, b, b_q, soc, *, normalize_limits: bool = False,
     use_soc: bool = False,
+    rating: np.ndarray | None = None,
+    capacity: np.ndarray | None = None,
 ) -> list:
     """Time-last inverter circles and post-step energy bounds."""
     data = _storage_static_data(storage_units)
-    if normalize_limits:
-        capability = _normalized_capability_constraints(
-            b, b_q, data["storage_apparent_power_rating"][:, None], use_soc
-        )
-    else:
-        capability = [cp.square(b) + cp.square(b_q)
-                      <= data["storage_apparent_power_rating"][:, None] ** 2]
+    rating = data["storage_apparent_power_rating"][:, None] if rating is None else rating
+    capacity = data["storage_capacity"][:, None] if capacity is None else capacity
+    capability = _capability_constraints(b, b_q, rating, normalize_limits, use_soc)
     return capability + [
         soc[:, 1:] >= 0,
-        soc[:, 1:] <= data["storage_capacity"][:, None],
+        soc[:, 1:] <= capacity,
     ]
+
+
+def _capability_constraints(
+    b: cp.Expression, b_q: cp.Expression, rating: np.ndarray,
+    normalize_limits: bool, use_soc: bool,
+) -> list[cp.Constraint]:
+    """Inverter disks, with affine zero-power constraints for zero ratings."""
+    if np.any(rating == 0):
+        ratings = np.broadcast_to(rating, b.shape)
+        active = ratings > 0
+        constraints = [b[~active] == 0, b_q[~active] == 0]
+        if np.any(active):
+            constraints += _capability_constraints(
+                b[active], b_q[active], ratings[active], normalize_limits, use_soc
+            )
+        return constraints
+    if normalize_limits:
+        return _normalized_capability_constraints(b, b_q, rating, use_soc)
+    return [cp.square(b) + cp.square(b_q) <= rating ** 2]
 
 
 def _normalized_capability_constraints(
     b: cp.Expression, b_q: cp.Expression, rating: np.ndarray, use_soc: bool,
 ) -> list[cp.Constraint]:
-    """Represent the existing disk in rating-normalized, dimensionless power."""
+    """Represent a positive-radius disk in dimensionless power."""
     p_unit, q_unit = cp.multiply(1 / rating, b), cp.multiply(1 / rating, b_q)
     if use_soc:
         channels = cp.vstack([cp.vec(p_unit, order="F"), cp.vec(q_unit, order="F")])
@@ -547,15 +636,19 @@ def dc_operating_constraints(
     storage_units: list,
     b: cp.Variable,
     soc: cp.Variable,
+    *,
+    rating: np.ndarray | None = None,
+    capacity: np.ndarray | None = None,
 ) -> list:
     """DC real-power box and per-step state-of-charge bounds."""
     data = _storage_static_data(storage_units)
-    rating = data["storage_apparent_power_rating"]
+    rating = data["storage_apparent_power_rating"] if rating is None else rating
+    capacity = data["storage_capacity"] if capacity is None else capacity
     return [
         b >= -rating,
         b <= rating,
         soc >= 0.0,
-        soc <= data["storage_capacity"],
+        soc <= capacity,
     ]
 
 

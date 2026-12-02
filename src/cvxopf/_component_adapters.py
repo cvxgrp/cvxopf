@@ -649,7 +649,7 @@ def _generator_injections(
     return InjectionContribution(p_pu, q_pu, inv_base_mva)
 
 
-def _generator_bound_source(
+def _bound_source(
     prepared: Mapping[str, object], key: str,
 ) -> tuple[np.ndarray, TemporalClass]:
     if f"{key}_series" in prepared:
@@ -657,10 +657,10 @@ def _generator_bound_source(
     return _array(prepared, key), "static"
 
 
-def _generator_bound(
+def _bound_values(
     prepared: Mapping[str, object], key: str, context: StepContext | VectorizedContext,
 ) -> np.ndarray:
-    values, temporal = _generator_bound_source(prepared, key)
+    values, temporal = _bound_source(prepared, key)
     if isinstance(context, VectorizedContext):
         return values.T if temporal == "interval" else values[:, np.newaxis]
     return values[context.step] if temporal == "interval" else values
@@ -671,10 +671,10 @@ def _generator_exact_box(
     context: StepContext | VectorizedContext,
 ) -> OperatingSetContribution:
     if isinstance(context, VectorizedContext):
-        lower, lower_temporal = _generator_bound_source(prepared, "Pgmin")
-        upper, upper_temporal = _generator_bound_source(prepared, "Pgmax")
+        lower, lower_temporal = _bound_source(prepared, "Pgmin")
+        upper, upper_temporal = _bound_source(prepared, "Pgmax")
     else:
-        lower, upper = (_generator_bound(prepared, key, context) for key in ("Pgmin", "Pgmax"))
+        lower, upper = (_bound_values(prepared, key, context) for key in ("Pgmin", "Pgmax"))
         lower_temporal = upper_temporal = "static"
     return _selected_box(
         variable, lower, upper, context, VariableBoxFamily.DISPATCHABLE_P,
@@ -692,17 +692,17 @@ def _generator_operating_constraints(
         constraints = generator.ac_operating_constraints(
             variables["Pg"],
             variables["Qg"],
-            _generator_bound(prepared, "Pgmin", context),
-            _generator_bound(prepared, "Pgmax", context),
-            _generator_bound(prepared, "Qgmin", context),
-            _generator_bound(prepared, "Qgmax", context),
+            _bound_values(prepared, "Pgmin", context),
+            _bound_values(prepared, "Pgmax", context),
+            _bound_values(prepared, "Qgmin", context),
+            _bound_values(prepared, "Qgmax", context),
             **({"include_real_box": False} if context.numerical_preparation.exact_fixed_boxes else {}),
         )
     else:
         constraints = generator.dc_operating_constraints(
             variables["Pg"],
-            _generator_bound(prepared, "Pgmin", context),
-            _generator_bound(prepared, "Pgmax", context),
+            _bound_values(prepared, "Pgmin", context),
+            _bound_values(prepared, "Pgmax", context),
         )
     if context.numerical_preparation.exact_fixed_boxes:
         box = _generator_exact_box(prepared, variables["Pg"], context)
@@ -780,8 +780,8 @@ def _generator_vectorized_variable_specs(
             context, VariableBoxFamily.DISPATCHABLE_P, VariableBoxFamily.DISPATCHABLE_Q,
         )
         return (HorizonVariableSpec("Pg", (ng,)), HorizonVariableSpec("Qg", (ng,)))
-    lower, lower_temporal = _generator_bound_source(prepared, "Pgmin")
-    upper, upper_temporal = _generator_bound_source(prepared, "Pgmax")
+    lower, lower_temporal = _bound_source(prepared, "Pgmin")
+    upper, upper_temporal = _bound_source(prepared, "Pgmax")
     attributes = _leaf_bounds(
         lower, upper,
         lower_temporal_class=lower_temporal,
@@ -809,7 +809,7 @@ def _generator_vectorized_assembly(
         )
         constraints = tuple(generator.ac_operating_constraints(
             variables["Pg"], variables["Qg"],
-            *[_generator_bound(prepared, key, context)
+            *[_bound_values(prepared, key, context)
               for key in ("Pgmin", "Pgmax", "Qgmin", "Qgmax")],
             **({"include_real_box": False} if context.numerical_preparation.exact_fixed_boxes else {}),
         ))
@@ -1139,6 +1139,7 @@ def _storage_prepare(
         context.nb,
         dict(context.ext_to_int),
         set(context.ext_bus_ids),
+        horizon_steps=context.horizon_steps,
     )
     prepared["storage_delta"] = context.delta
     return prepared
@@ -1200,6 +1201,7 @@ def _storage_operating_constraints(
             variables["b"],
             variables["b_q"],
             variables["soc"],
+            **_storage_limit_options(prepared, context),
             **_capability_options(context),
         )
     else:
@@ -1207,8 +1209,21 @@ def _storage_operating_constraints(
             list(units),
             variables["b"],
             variables["soc"],
+            **_storage_limit_options(prepared, context),
         )
     return OperatingSetContribution(tuple(constraints))
+
+
+def _storage_limit_options(
+    prepared: Mapping[str, object], context: StepContext | VectorizedContext,
+    prefix: str = "storage",
+) -> dict[str, np.ndarray]:
+    """Pass only opted-in limit replacements to the component functions."""
+    return {
+        argument: _bound_values(prepared, f"{prefix}_{field}", context)
+        for argument, field in (("rating", "apparent_power_rating"), ("capacity", "capacity"))
+        if f"{prefix}_{field}_series" in prepared
+    }
 
 
 def _storage_step_cost(
@@ -1260,14 +1275,21 @@ def _storage_vectorized_variable_specs(
             HorizonVariableSpec("soc", (ns,), temporal_class="boundary",
                                 result_view="post_step_boundaries"),
         )
-    rating = _array(prepared, "storage_apparent_power_rating")
-    capacity = _array(prepared, "storage_capacity")
+    rating, rating_temporal = _bound_source(prepared, "storage_apparent_power_rating")
+    capacity, capacity_temporal = _bound_source(prepared, "storage_capacity")
+    if capacity_temporal == "interval":
+        # The initial boundary retains its static capacity; interval t limits
+        # the post-step boundary t+1, as in the explicit device constraints.
+        capacity = np.vstack([_array(prepared, "storage_capacity"), capacity])
+        capacity_temporal = "boundary"
     power_attributes = _leaf_bounds(
         -rating,
         rating,
         native_shape=(ns,),
         context=context,
         family=VariableBoxFamily.STORAGE_REAL_POWER,
+        lower_temporal_class=rating_temporal,
+        upper_temporal_class=rating_temporal,
     )
     soc_attributes = _leaf_bounds(
         np.zeros(ns),
@@ -1275,6 +1297,7 @@ def _storage_vectorized_variable_specs(
         native_shape=(ns,),
         context=context,
         family=VariableBoxFamily.STORAGE_SOC,
+        upper_temporal_class=capacity_temporal,
         variable_temporal_class="boundary",
     )
     return (
@@ -1305,6 +1328,7 @@ def _storage_vectorized_assembly(
         )
         operating = tuple(storage.vectorized_ac_operating_constraints(
             list(units), power, variables["b_q"], soc,
+            **_storage_limit_options(prepared, context),
             **_capability_options(context),
         ))
     else:
@@ -1380,6 +1404,7 @@ def _lossy_storage_prepare(
         dict(context.ext_to_int),
         set(context.ext_bus_ids),
         context.delta,
+        horizon_steps=context.horizon_steps,
     )
 
 
@@ -1426,6 +1451,7 @@ def _lossy_storage_operating_constraints(
     return OperatingSetContribution(tuple(storage_lossy.operating_constraints(
         list(units), variables["ls_p_ch"], variables["ls_p_dis"],
         variables["ls_soc"], variables.get("ls_b_q"),
+        **_storage_limit_options(prepared, context, "ls"),
         **_capability_options(context),
     )))
 
@@ -1520,6 +1546,7 @@ def _lossy_storage_vectorized_assembly(
         )),
         operating_constraints=tuple(storage_lossy.operating_constraints(
             list(units), p_ch, p_dis, soc[:, 1:], b_q,
+            **_storage_limit_options(prepared, context, "ls"),
             **_capability_options(context),
         )),
         stage_cost_rate=rate,

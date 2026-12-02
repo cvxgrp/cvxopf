@@ -416,6 +416,9 @@ Standalone builds support all formulations and both temporal assemblies,
 including supported numerical preparation. Hierarchical control and the
 static `max_generation_marginal_cost` diagnostic reject generator series.
 
+Battery power and energy limits use the same optional-series pattern; see
+[time-dependent battery capacity](#time-dependent-battery-capacity).
+
 ## Multi-step example
 
 Time-varying load is passed as a DataFrame — one row per time step, one
@@ -727,6 +730,52 @@ at the horizon boundary and is not scaled by `delta`. Stage-cost rates are
 integrated over time, so a fixed terminal weight retains its meaning when the
 same physical signals are represented at a finer resolution. See
 `examples/case9_storage_terminal.py` for a side-by-side comparison.
+
+### Time-dependent battery capacity
+
+Both `StorageUnitIdeal` and `StorageUnitLossy` have two independent controls:
+
+| Field | Limit at time step `t` | Units |
+|---|---|---|
+| `apparent_power_rating_series[t]` | Maximum power rating | MVA in AC/SOCP; MW in DC |
+| `capacity_series[t]` | Maximum allowed SoC (stored energy) | MWh |
+
+Each supplied series must contain exactly `T` finite nonnegative values, or
+one value for `build_opf`. Either control can vary while the other remains
+constant. Omitted series use their corresponding static fields. Inputs are
+copied at build time in problem-time order.
+
+```python
+unit = StorageUnitIdeal(
+    bus=5, apparent_power_rating=50.0, capacity=100.0, initial_soc=50.0,
+    apparent_power_rating_series=(50.0, 0.0, 25.0),  # maximum power at each step
+    capacity_series=(100.0, 80.0, 60.0),             # maximum SoC at each step
+)
+build = build_opf_multistep(
+    ppc, df_P, df_Q, T=3, formulation="ac", storage=[unit],
+)
+```
+
+The power rating limits each interval's inverter circle in AC/SOCP and
+absolute real power in DC. For lossy storage it limits net injection
+`p_dis - p_ch`; the existing split-operation diagnostic still applies.
+The energy control directly enforces
+`0 <= results["soc"][t] <= capacity_series[t]` for every unit and step
+(`ls_soc` for lossy storage). SoC is measured in MWh. It is the stored energy
+after that step's charging or discharging, and its maximum is independent of
+the maximum power. The separately supplied initial state keeps the static
+capacity bound, and any terminal target must fit the final maximum SoC.
+Changing the maximum SoC does not reset SoC or discard stored energy: the
+existing dynamics must still hold, so an unreachable reduction makes the
+problem infeasible.
+
+Effective trajectories appear in `build.data` as
+`storage_apparent_power_rating_series` and `storage_capacity_series`, or
+`ls_apparent_power_rating_series` and `ls_capacity_series` for lossy storage,
+with shape `(T, number_of_units)`. Existing static metadata stays available.
+All four standalone formulations, both temporal assemblies and supported
+numerical preparation accept these series. Hierarchical control rejects them
+until window slicing is supported.
 
 ## Lossy batteries
 

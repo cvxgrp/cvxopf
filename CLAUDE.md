@@ -434,9 +434,17 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | `initial_soc` | float | required | Initial state of charge (MWh); 0 ≤ initial_soc ≤ capacity |
 | `aging_weight` | float | 1e-2 | L1 cycling penalty weight λ (objective units/MWh); 0.0 = zero-cost storage |
 | `device_id` | str or None | None | Stable cross-build identity when supplied. Omitted IDs receive collision-safe build-local positional labels and are marked non-explicit in metadata. |
+| `apparent_power_rating_series` | tuple or None | None | Maximum power rating per time step, independently of maximum SoC. MVA in AC/SOCP; MW in DC. Exactly T finite nonnegative values (one for single-step). |
+| `capacity_series` | tuple or None | None | Maximum allowed SoC (MWh) per time step: results["soc"][t] ≤ capacity_series[t]. Independent of maximum power. The initial boundary retains the static capacity. Same length and validation as the power-rating series. |
 
 `delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
+
+Both series are also supported by `StorageUnitLossy`. Builds copy them and
+publish effective time-major arrays as `storage_apparent_power_rating_series`
+and `storage_capacity_series` (or `ls_` prefixes). Static fields remain
+fallbacks. Terminal targets must fit the final effective capacity. Hierarchical
+control rejects storage series until window slicing is supported.
 
 ### `StorageUnitLossy` fields
 

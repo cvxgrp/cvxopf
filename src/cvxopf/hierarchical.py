@@ -25,7 +25,7 @@ from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.problem import OPFBuild, OPFOptions
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import StorageUnitIdeal, has_time_series as storage_has_time_series
 
 
 OuterPolicy = Literal["frozen", "replan_every_step"]
@@ -562,6 +562,11 @@ class HierarchicalInputs:
             )
         if not storage:
             raise ValueError("hierarchical control requires at least one storage unit")
+        if storage_has_time_series(list(storage)):
+            raise ValueError(
+                "hierarchical control does not yet support storage time series; "
+                "window slicing and accounting are not implemented"
+            )
         storage_ids = _device_ids(storage, family="storage", required=True)
         load_ids = _device_ids(loads, family="loads", required=True)
         if any(unit.shedding_cost_per_mwh is not None for unit in loads):

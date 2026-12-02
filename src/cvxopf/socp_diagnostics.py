@@ -149,8 +149,9 @@ def _device_audit(build, results, inputs, tol):
     storage = units.get("storage", ())
     if storage:
         b, bq, soc = (get(key, len(storage)) for key in ("b", "b_q", "soc"))
-        check("storage_capability", np.hypot(b, bq) - a["storage_apparent_power_rating"], "MVA")
-        box("storage_energy", soc, 0, a["storage_capacity"], "MWh", tol.energy)
+        check("storage_capability", np.hypot(b, bq)
+              - a.get("storage_apparent_power_rating_series", a["storage_apparent_power_rating"]), "MVA")
+        box("storage_energy", soc, 0, a.get("storage_capacity_series", a["storage_capacity"]), "MWh", tol.energy)
         previous = np.vstack([a["storage_initial_soc"], soc[:-1]])
         check("storage_transition", np.abs(soc - previous + build.data["delta"] * b), "MWh", tol.energy)
         target_violation = np.zeros((1, len(storage)))
@@ -171,8 +172,9 @@ def _device_audit(build, results, inputs, tol):
         b = discharge - charge
         check("lossy_storage_charge", -charge)
         check("lossy_storage_discharge", -discharge)
-        check("lossy_storage_capability", np.hypot(b, bq) - a["ls_apparent_power_rating"], "MVA")
-        box("lossy_storage_energy", soc, 0, a["ls_capacity"], "MWh", tol.energy)
+        check("lossy_storage_capability", np.hypot(b, bq)
+              - a.get("ls_apparent_power_rating_series", a["ls_apparent_power_rating"]), "MVA")
+        box("lossy_storage_energy", soc, 0, a.get("ls_capacity_series", a["ls_capacity"]), "MWh", tol.energy)
         previous = np.vstack([a["ls_initial_soc"], soc[:-1]])
         delta = build.data["delta"]
         # Reconstruct from the frozen physical parameters, not reported losses
