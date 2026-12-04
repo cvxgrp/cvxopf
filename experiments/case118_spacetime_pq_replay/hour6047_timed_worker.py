@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 import hashlib
+from importlib import import_module
 from importlib.metadata import distributions
 import json
 import math
@@ -69,15 +70,12 @@ def prepared_attempt(directory, reference, archived_start):
     return prepared, fixture, outer, thermal
 
 
-def validate_oracles(prepared, thermal, archived_start, archive, retained):
+def validate_control(prepared, control, archived_start, archive):
     import numpy as np
 
-    candidate, control_labels, combined_labels = preflight.source_overlay(prepared.build, thermal)
-    _, _, rows, ratings, base = thermal
-    selected = {int(row): float(ratings[row]) / base for row in rows}
-    control = preflight.canonical(prepared.build.prob, control_labels, selected)
-    combined = preflight.canonical(candidate, combined_labels, selected)
-    np.testing.assert_array_equal(control[0]["x0"], np.load(archive / "x0.npy"))
+    for key in ("x0", "lb", "ub", "cl", "cu"):
+        np.testing.assert_array_equal(control[0][key], np.load(archive / f"{key}.npy"), err_msg=key)
+    np.testing.assert_array_equal(control[0]["x0"], archived_start["complete_x0"])
     original_ids = {v.id for v in prepared.build.prob.variables()}
     stock_layout = [(v.name() if v.id in original_ids else None, v.shape)
                     for v in control[0]["_bounds"].main_var]
@@ -85,6 +83,15 @@ def validate_oracles(prepared, thermal, archived_start, archive, retained):
                        for item in archived_start["layout"]]
     if stock_layout != archived_layout:
         raise ValueError("Historical native coordinate layout changed")
+
+
+def validate_oracles(prepared, thermal, archived_start, archive, retained):
+    candidate, control_labels, combined_labels = preflight.source_overlay(prepared.build, thermal)
+    _, _, rows, ratings, base = thermal
+    selected = {int(row): float(ratings[row]) / base for row in rows}
+    control = preflight.canonical(prepared.build.prob, control_labels, selected)
+    combined = preflight.canonical(candidate, combined_labels, selected)
+    validate_control(prepared, control, archived_start, archive)
     measured = preflight.compare(control, combined, archived_start, archive)
     if measured != {k: v for k, v in retained.items() if k not in {"binding_sha256", "preflight_sha256"}}:
         raise ValueError("Native-coordinate verification differs from the reviewed preflight")
@@ -197,7 +204,7 @@ def publish_return(directory, request, audited, metrics, verified, execution_sec
         historical_receipts={name: run.sha256_path(directory / name) for name in protocol.HISTORICAL_RECEIPTS})
 
 
-def execute(root, directory, side, parent_fd):
+def execute(root, directory, side, parent_fd, *, protocol_name="hour6047_timed"):
     watch_supervisor(parent_fd)
     sys.path[:0] = [str(prep.SOURCE / "src"), str(prep.SOURCE), str(prep.ROOT)]
     import cvxpy as cp
@@ -208,7 +215,8 @@ def execute(root, directory, side, parent_fd):
     from experiments.case118_annual_hierarchy.s5_speculative_archive import audit_candidate
     from experiments.case118_vectorization_replay import worker
     from experiments.ac_spatial_vectorization import run
-    from experiments.case118_spacetime_pq_replay import hour6047_timed as protocol
+
+    protocol = import_module(f"experiments.case118_spacetime_pq_replay.{protocol_name}")
 
     if Path(sys.prefix).resolve() != prep.BASE / "env-b" or (prep.ROOT / "ipopt.opt").exists():
         raise ValueError("Historical environment required, with no ambient ipopt.opt")
@@ -250,7 +258,11 @@ def execute(root, directory, side, parent_fd):
           patch.object(IPOPT, "solve_via_data", preflight.forbid_solver),
           patch.object(cyipopt, "Problem", preflight.forbid_solver)):
         prepared, fixture, outer, thermal = prepared_attempt(directory, ref, archived_start)
-        prepared, native = validate_oracles(prepared, thermal, archived_start, archive, retained)[side]
+        if protocol_name == "hour6047_timed":
+            prepared, native = validate_oracles(prepared, thermal, archived_start, archive, retained)[side]
+        else:
+            prepared, native = protocol.validate_arm(prepared, thermal, archived_start, archive, retained,
+                                                     side, check_control=validate_control)
     # The stock and candidate have the same untimed admission/reduction gates.
     verified = dict(iteration=request["ordinal"], physical_start_sha256=digest_record(archived_start["assigned_start"]),
                     reviewed_preflight_sha256=protocol.PREFLIGHT_SHA, starting_point_verified=True)
@@ -279,7 +291,11 @@ def execute(root, directory, side, parent_fd):
 if __name__ == "__main__":
     root, directory, side, fd = sys.argv[1:]
     root = Path(root).resolve()
-    if (root.parent != prep.BASE or not root.name.startswith("timed-hour6047-")
-            or Path(directory).name != directory):
+    if root.parent != prep.BASE or Path(directory).name != directory:
         raise ValueError("Expected a supervised hour-6047 attempt directory")
-    execute(root, root / "attempts" / directory, side, int(fd))
+    if root.name.startswith("timed-isolated-hour6047-"):
+        execute(root, root / "attempts" / directory, side, int(fd), protocol_name="hour6047_isolated_timed")
+    elif root.name.startswith("timed-hour6047-"):
+        execute(root, root / "attempts" / directory, side, int(fd))
+    else:
+        raise ValueError("Expected a supervised hour-6047 run name")
