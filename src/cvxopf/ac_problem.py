@@ -206,35 +206,40 @@ def _make_branch_limit_constraints(
     branch_rate_a_mva: np.ndarray,
     base_mva: float,
 ) -> list[cp.Constraint]:
-    """Apply normalized apparent-power limits at both branch terminals."""
-    constraints = []
-    for e in constrained_branch_indices:
-        rating_mva = float(branch_rate_a_mva[e])
-        with np.errstate(
-            divide="ignore",
-            invalid="ignore",
-            over="ignore",
-            under="ignore",
-        ):
-            rating_pu = float(np.divide(rating_mva, base_mva))
-        if not np.isfinite(rating_pu) or rating_pu <= 0:
+    """Apply one block of normalized apparent-power limits per branch end."""
+    rows = constrained_branch_indices
+    if not rows.size:
+        return []
+    ratings_mva = branch_rate_a_mva[rows]
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
+        ratings_pu = ratings_mva / base_mva
+        reciprocals = 1.0 / ratings_pu
+    valid_rating = np.isfinite(ratings_pu) & (ratings_pu > 0)
+    valid_reciprocal = np.isfinite(reciprocals) & (reciprocals > 0)
+    invalid = np.flatnonzero(~(valid_rating & valid_reciprocal))
+    if invalid.size:
+        i = invalid[0]
+        details = (
+            f"row {int(rows[i])}: rateA={float(ratings_mva[i])!r} MVA, "
+            f"baseMVA={base_mva!r}, rating_pu={float(ratings_pu[i])!r}"
+        )
+        if not valid_rating[i]:
             raise ValueError(
                 "AC branch-limit normalization produced a nonpositive or "
-                f"nonfinite rating for row {int(e)}: "
-                f"rateA={rating_mva!r} MVA, baseMVA={base_mva!r}, "
-                f"rating_pu={rating_pu!r}."
+                f"nonfinite rating for {details}."
             )
-        constraints.extend(
-            [
-                cp.square(flow.p_from[e] / rating_pu)
-                + cp.square(flow.q_from[e] / rating_pu)
-                <= 1.0,
-                cp.square(flow.p_to[e] / rating_pu)
-                + cp.square(flow.q_to[e] / rating_pu)
-                <= 1.0,
-            ]
+        raise ValueError(
+            "AC branch-limit normalization produced a nonpositive or nonfinite "
+            f"reciprocal for {details}, inverse_rating_pu={float(reciprocals[i])!r}."
         )
-    return constraints
+
+    # Time is the last axis; broadcast each rating over its own branch row.
+    scale = cp.Constant(reciprocals[:, None] if flow.p_from.ndim == 2 else reciprocals)
+    return [
+        cp.square(cp.multiply(scale, p[rows])) + cp.square(cp.multiply(scale, q[rows]))
+        <= 1.0
+        for p, q in ((flow.p_from, flow.q_from), (flow.p_to, flow.q_to))
+    ]
 
 
 def _make_network_operating_constraints(

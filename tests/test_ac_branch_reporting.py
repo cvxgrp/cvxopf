@@ -163,25 +163,61 @@ class TestACBranchBatching:
             output = expected[:, 0] if assembly == "single" else expected.T
             np.testing.assert_allclose(results[name], case["baseMVA"] * output, atol=1e-9, rtol=1e-12)
 
-    def test_thermal_slack_uses_the_original_row_mask_and_both_lifted_ends(self):
-        build = build_opf(_branch_batch_case())
-        from_p = build.expressions["branch_p_from_pu"]
-        to_p = build.expressions["branch_p_to_pu"]
-        from_q = build.expressions["branch_q_from_pu"]
-        to_q = build.expressions["branch_q_to_pu"]
-        rates = build.data["branch_rate_a_mva"] / build.data["baseMVA"]
-        from_factor = np.where(np.arange(len(rates)) % 2 == 0, 0.5, 1.5)
-        to_factor = 2.0 - from_factor
-        from_p.value, to_p.value = rates * from_factor, rates * to_factor
-        from_q.value = to_q.value = np.zeros_like(rates)
-        lift_ids = {expr.id for expr in (from_p, from_q, to_p, to_q)}
-        modeled_slack = [
-            -c.expr.value for c in build.prob.constraints
-            if isinstance(c, cp.constraints.Inequality) and any(v.id in lift_ids for v in c.variables())
-        ]
-        active_rated = build.data["branch_status"] & (rates > 0)
-        expected = 1.0 - np.column_stack((from_factor, to_factor))[active_rated]**2
-        np.testing.assert_allclose(modeled_slack, expected.ravel(), atol=1e-12, rtol=0)
+    @pytest.mark.parametrize(("assembly", "horizon"), [
+        ("single", 1), ("stepwise", 2), ("vectorized", 1), ("vectorized", 2),
+    ])
+    @pytest.mark.parametrize("rated_count", [1, 3])
+    @pytest.mark.parametrize("sparse_pq,vectorize_pq", [(True, True), (False, False)])
+    def test_thermal_slack_uses_the_original_row_mask_and_both_lifted_ends(
+        self, assembly, horizon, rated_count, sparse_pq, vectorize_pq,
+    ):
+        case = _branch_batch_case()
+        branch = case["branch"]
+        rows = np.array([1, 5, len(branch) - 1][-rated_count:])
+        branch[:, 5] = 0
+        branch[rows, 5] = np.array([95., 180., 350.])[-rated_count:]
+        branch[2, 5] = 100.0  # offline even though rated
+        options = OPFOptions(sparse_pq=sparse_pq, vectorize_pq=vectorize_pq)
+        if assembly == "single":
+            build = build_opf(case, options=options)
+        else:
+            p_load, q_load = _flat_case9_load(horizon)
+            build = build_opf_multistep(
+                case, p_load, q_load, T=horizon, options=options, temporal_assembly=assembly,
+            )
+        np.testing.assert_array_equal(build.data["constrained_branch_indices"], rows)
+
+        shape = (len(branch), horizon)
+        rates = branch[rows, 5, None] / case["baseMVA"]
+        signal = np.linspace(0.15, 0.37, len(branch) * horizon).reshape(shape)
+        for overloaded_end, crossing in (("to", 0), ("from", horizon - 1)):
+            for end, (p0, q0) in (("from", (signal, -signal / 2)), ("to", (-signal / 3, signal))):
+                p_value, q_value = np.full(shape, 1000.), np.full(shape, -1000.)
+                p_value[rows], q_value[rows] = rates * p0[rows], rates * q0[rows]
+                if end == overloaded_end:
+                    p_value[rows[-1], crossing] = -1.1 * rates[-1, 0]
+                expected = 1 - (p_value[rows] / rates)**2 - (q_value[rows] / rates)**2
+                np.testing.assert_array_equal(
+                    np.argwhere(expected < 0), [[rated_count - 1, crossing]] if end == overloaded_end
+                    else np.empty((0, 2), dtype=int),
+                )
+                p, q = (build.expressions[f"branch_{channel}_{end}_pu"] for channel in ("p", "q"))
+                if assembly == "stepwise":
+                    groups = zip(p, q, p_value.T, q_value.T, expected.T, strict=True)
+                elif assembly == "vectorized":
+                    groups = [(p, q, p_value, q_value, expected)]
+                else:
+                    groups = [(p, q, p_value[:, 0], q_value[:, 0], expected[:, 0])]
+                for p_lift, q_lift, p_start, q_start, slack in groups:
+                    p_lift.value, q_lift.value = p_start, q_start
+                    (limit,) = (
+                        c for c in build.prob.constraints
+                        if isinstance(c, cp.constraints.Inequality)
+                        and {p_lift.id, q_lift.id} & {v.id for v in c.variables()}
+                    )
+                    assert {v.id for v in limit.variables()} == {p_lift.id, q_lift.id}
+                    assert limit.shape == slack.shape
+                    np.testing.assert_allclose(-limit.expr.value, slack, atol=1e-12, rtol=0)
 
     @pytest.mark.parametrize("horizon", [None, 2])
     @pytest.mark.parametrize("has_active", [False, True])

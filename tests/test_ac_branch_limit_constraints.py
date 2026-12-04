@@ -4,7 +4,11 @@ import cvxpy as cp
 import numpy as np
 import pandas as pd
 import pytest
+from cvxpy.reductions.solvers.nlp_solvers.nlp_solver import Oracles
+from cvxpy.reductions.solvers.nlp_solving_chain import _build_nlp_chain
+from scipy import sparse
 
+from cvxopf._cvxpy_dispatch import sparse_dispatch_policy
 from cvxopf.ac_problem import (
     _BranchTerminalFlow,
     _make_branch_limit_constraints,
@@ -106,6 +110,13 @@ class TestBranchLimitValidation:
                 np.array([rating_mva]),
                 base_mva,
             )
+
+    def test_finite_rating_with_overflowing_reciprocal_names_original_row(self):
+        case = case9()
+        case["branch"][7, 5] = 1e-308  # finite positive per unit; inverse overflows
+        with pytest.raises(ValueError, match=r"reciprocal for row 7: .*inverse_rating_pu=inf"):
+            build_opf(case, options=_options())
+        build_opf(case, options=OPFOptions(enforce_branch_limits=False))
 
 
 class TestBranchLimitStructure:
@@ -221,7 +232,7 @@ class TestBranchLimitStructure:
             for constraint in build.prob.constraints
             if constraint.__class__.__name__ == "Inequality"
         ]
-        expected_uses = len(build.data["constrained_branch_indices"])
+        count = len(build.data["constrained_branch_indices"])
 
         for name in (
             "branch_p_from_pu",
@@ -230,14 +241,12 @@ class TestBranchLimitStructure:
             "branch_q_to_pu",
         ):
             published = build.expressions[name]
-            actual_uses = sum(
-                any(
-                    variable is published
-                    for variable in constraint.variables()
-                )
+            (limit,) = (
+                constraint
                 for constraint in inequalities
+                if any(variable is published for variable in constraint.variables())
             )
-            assert actual_uses == expected_uses
+            assert limit.shape == (count,)
 
     def test_normalized_constraints_have_unit_right_hand_side(self):
         p_from = cp.Variable(1)
@@ -263,3 +272,50 @@ class TestBranchLimitStructure:
         assert constraints[1].expr.value == pytest.approx(
             (-0.75 / 2.0) ** 2 + (0.25 / 2.0) ** 2 - 1.0
         )
+
+    def test_native_jacobian_and_weighted_hessian_use_branch_end_time_identity(self):
+        rows = np.array([0, 2, 3, 5])
+        ratings = np.array([125., 0., 95., 335., 0., 175.])
+        shape = (len(ratings), 3)
+        flows = [cp.Variable(shape, value=np.arange(1., 19.).reshape(shape) * f)
+                 for f in (0.11, -0.08, -0.16, 0.18)]
+        with sparse_dispatch_policy(False):
+            limits = _make_branch_limit_constraints(
+                _BranchTerminalFlow(*flows), rows, ratings, base_mva=100.,
+            )
+            problem = cp.Problem(cp.Minimize(0), limits)
+            chain, _ = _build_nlp_chain(problem, cp.IPOPT, {})
+            data, inverse = chain.apply(problem)
+            oracle = Oracles(data["problem"], verbose=False)
+
+        x0 = data["x0"]
+        m = len(data["cl"])
+        assert x0.size == sum(v.size for v in flows)
+        assert m == 2 * len(rows) * shape[1]
+        np.testing.assert_array_equal(data["cl"], np.zeros(m))
+        np.testing.assert_array_equal(data["cu"], np.full(m, np.inf))
+        direction = np.linspace(-0.4, 0.9, x0.size)
+        duals = np.arange(1., m + 1) / m  # unique by branch, end, and period
+        slacks, jac_action, hess_action = np.zeros(m), np.zeros(m), np.zeros_like(x0)
+        i = 0
+        for end in range(2):
+            p, q = flows[end * 2:end * 2 + 2]
+            # CVXPY's native rows for each end are column-major (branch varies fastest).
+            for t in range(shape[1]):
+                for row in rows:
+                    columns = [inverse[-1].var_offsets[v.id] + row + shape[0] * t for v in (p, q)]
+                    weight = (100. / ratings[row]) ** 2
+                    slacks[i] = 1 - weight * np.sum(x0[columns] ** 2)
+                    jac_action[i] = -2 * weight * (x0[columns] @ direction[columns])
+                    hess_action[columns] = -2 * weight * duals[i] * direction[columns]
+                    i += 1
+
+        np.testing.assert_allclose(oracle.constraints(x0), slacks, atol=1e-12, rtol=1e-12)
+        jac = sparse.coo_matrix((oracle.jacobian(x0), oracle.jacobianstructure()), shape=(m, x0.size))
+        np.testing.assert_allclose(jac @ direction, jac_action, atol=1e-12, rtol=1e-12)
+        hess_lower = sparse.coo_matrix(
+            (oracle.hessian(x0, duals, 0.), oracle.hessianstructure()),
+            shape=(x0.size, x0.size),
+        )
+        hess = hess_lower + hess_lower.T - sparse.diags(hess_lower.diagonal())
+        np.testing.assert_allclose(hess @ direction, hess_action, atol=1e-12, rtol=1e-12)
