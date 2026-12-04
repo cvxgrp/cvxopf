@@ -488,7 +488,7 @@ def _build_ac_single(
     constr = _make_step_constraints(
         theta, v, PQ_P, PQ_Q, p, q,
         d["E"], d["Z"],
-        d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["Rp"],
+        d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["_Rp_sparse"],
         step_aggregate.injection.p_pu,
         step_aggregate.injection.q_pu,
         d["ref"],
@@ -648,7 +648,8 @@ def _build_ac_vectorized(
             entry = k if options.sparse_pq else entries[k]
             constraints += [PQ_P[entry, :] == p_flow, PQ_Q[entry, :] == q_flow]
     if options.sparse_pq:
-        constraints += [p == d["Rp"] @ PQ_P, q == d["Rp"] @ PQ_Q]
+        Rp = d["_Rp_sparse"]
+        constraints += [p == Rp @ PQ_P, q == Rp @ PQ_Q]
     else:
         zeros = d["Z"][0] * nb + d["Z"][1]
         if len(zeros):
@@ -839,7 +840,7 @@ def _build_ac_multistep(
         step_constr = _make_step_constraints(
             theta_t, v_t, PQ_P_t, PQ_Q_t, p_t, q_t,
             d["E"], d["Z"],
-            d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["Rp"],
+            d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["_Rp_sparse"],
             step_aggregate.injection.p_pu,
             step_aggregate.injection.q_pu,
             d["ref"],

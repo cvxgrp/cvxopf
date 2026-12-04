@@ -4,7 +4,9 @@ This is a narrow extraction of AC preparation, not a second device parser.
 Network physics and temporal assembly remain in their formulation builders.
 """
 
+import cvxpy as cp
 import numpy as np
+from scipy.sparse import csr_matrix
 
 from cvxopf.network import (
     F_BUS, T_BUS, BranchAdmittance, reindex_case_to_consecutive,
@@ -240,4 +242,10 @@ def prepare_admittance_case(
         Pd=Pd, Qd=Qd,
         _components=components,
     )
+    if formulation == "ac":
+        # Keep dense Rp for public metadata. Reuse one expression constant
+        # so CVXPY does not copy the sparse map for each row sum.
+        formulation_data["_Rp_sparse"] = (
+            cp.Constant(csr_matrix(Rp)) if options.sparse_pq else None
+        )
     return merge_prepared_component_data(components, formulation_data)
