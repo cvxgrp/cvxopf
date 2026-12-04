@@ -1,10 +1,20 @@
 # Large-case AC spatial vectorization
 
-**Status (2026-12-03):** branch-terminal **definitions** were batched in
-`6ab39dac7`; the [completed benchmark](../experiments/ac_spatial_vectorization/REPORT.md)
-is recorded at `d60502fb3`. The [follow-on plan](#follow-on-sparse-ac-maps-and-batched-thermal-limits)
-below covers explicit sparse AC maps and batched thermal **limits** with
-precomputed inverse ratings. It does not authorize implementation or execution.
+**Status (2026-12-04):** three comparisons are complete; the eight-case production
+study is planned, not run. A **terminal definition** calculates real and reactive
+flow at a branch end. A **thermal limit** constrains the magnitude of that flow
+against its rating. Batching the definitions and rewriting the limits were
+separate changes. The **maps** sum flows at buses (`Rp`) and assign generators
+to buses (`Cg`).
+
+| In order | What changed between the arms? | What did we learn? |
+| --- | --- | --- |
+| 1. [Original seven-case benchmark](../experiments/ac_spatial_vectorization/REPORT.md) | Per-branch → batched **terminal definitions** (`812aa7d62` → `6ab39dac7`). Both used dense maps and per-branch thermal limits. | All seven pairs passed; six finished faster with batched definitions. Large surplus took more iterations and finished later. |
+| 2. [Single-period Case118 speed probe](#what-was-observed-single-period-scratch-experiment) | Starting **with batched definitions already in place** (`d60502fb3`), vary the maps and thermal limits in scratch code. Both changes were subsequently implemented in `511ad8df6` (maps) and `ca3167768` (limits). | Stock → combined was 1,752 → 88 ms within CVXOPF (~20×). The ~52× comparison was stock CVXOPF versus pypower8, not the improvement within CVXOPF. |
+| 3. [Historical hour-6047 replay](../experiments/case118_spacetime_pq_replay/HOUR6047_ISOLATED.md) | Apply the newer map/limit changes to a frozen three-hour model. All four arms retain that historical model's **per-branch terminal definitions**. | Control and limits-only passed (70 and 249 IPOPT iterations); maps-only and combined hit 3,000. This is a convergence counterexample, not a timing replication of step 2. |
+| 4. [Eight-case production study](#eight-case-production-study-planned) **(next)** | Reproduce step 2 with the implemented changes, then reuse step 1's seven **inputs**. Both new production arms keep **batched terminal definitions**. | Open question: how much of the single-period speedup reproduces, and where do the newer changes help, slow convergence, or prevent an accepted solve? |
+
+Everything below step 3 in this sequence is a proposal, not authority to run.
 
 ## Starting evidence
 
@@ -386,63 +396,96 @@ The [24-hour large-surplus replay](../experiments/ac_spatial_vectorization/REPLA
 instead observes accepted-quality *iterates* of historical batched attempt
 000045. It is not hour 6047, a new timing arm, or a substitute for this gate.
 
-### One production multihour pair before a default change
+### Eight-case production study (planned)
 
-The 6047 historical builder still loops over branch-terminal definitions.
-To test the combination that would ship, run **one stock/candidate pair**
-on the already-bound [24-hour Case118/Tracy forced-shedding fixture](../experiments/ac_spatial_vectorization/README.md#cases):
-hours [1165, 1189), original demand multiplier and storage endpoints,
-vectorized time assembly and E3+ component-first preparation. Both production
-revisions use the already-batched terminal definitions; only the maps and
-thermal-limit representation differ. Match the physical start and shared
-auxiliaries as above, native options, environment and resource limits.
+This replaces the proposed forced-shedding-only production screen. Forced
+shedding is now one of six 24-hour cases, not an extra pair. **Baseline**
+means the production builder at `d60502fb3`: batched terminal definitions,
+dense maps, per-branch limits using division by rating. **Combined** means
+`ca3167768`: the same definitions, sparse maps, and one thermal-limit block
+per end using inverse ratings. Use those source snapshots or verify identity
+of the relevant production code. Do not use `812aa7d62` or substitute the
+old seven-case timings for newly measured baselines.
 
-Before launch, record numerical margins for paired **device cost, energy
-not served (MWh), and build-through-extraction wall-time regression**. Apply
-the fixture's existing physical and accounting audits to both arms. Report
-the paired differences, native time and iterations; the [earlier pair's
-88 iterations](../experiments/ac_spatial_vectorization/REPORT.md) are context,
-not a required outcome. This pair screens for a material regression on a
-prepared production case; it does not estimate a general multihour speedup.
+1. **First, reproduce the speed probe on nominal bundled Case118 (one period).**
+   Use the original case bytes and stock public `build_opf` → `build.solve()`
+   → `extract_results` path, default start and effective IPOPT settings. Time
+   four CVXOPF arms: baseline, maps only (`511ad8df6`), limits only (the
+   committed limit change on baseline maps), and combined. Verify which
+   production operands and limit expressions reach each build; use
+   experiment-private bindings for mixed arms, not new public switches.
+   Use the arm order listed above. In each arm's worker, warm up once, then
+   time three fresh models, retaining each audited repetition by arm and
+   repetition number before proceeding. After interruption, keep finalized
+   observations; warm the replacement process outside the clock before timing
+   only the missing repetitions. Record all warmups, including replacements,
+   as effort, never as timed samples. Report every observation and the accepted
+   count out of three. Report the three-run median and range only for a complete
+   accepted series, and the baseline/combined median ratio only when both series
+   qualify. A smaller ratio than the original ~20× is a result, not a reason
+   to tune settings or withhold the seven other cases. The retained 34.4 ms
+   pypower8/MIPS time is cross-package context, not a CVXOPF arm or target.
+   Case9 and the tightened 331-MVA variant remain separate correctness checks;
+   neither is the nominal speed fixture or a ninth study case.
+2. **Then compare baseline versus combined on all seven original fixtures.**
+   Run one fresh solve of each arm per fixture (14 attempts before any
+   interruptions); counterbalance arm order across cases. Use the
+   [original fixture definitions, hours and input provenance](../experiments/ac_spatial_vectorization/README.md#cases):
+   **large surplus, large deficit, deficit depletion, surplus to deficit,
+   deficit to surplus, and forced shedding**, each a 24-hour joint Case118/Tracy
+   AC problem with the original demand multiplier, cost data, storage
+   endpoints, vectorized time assembly and E3/E3+ component-first preparation.
+   The seventh is the pinned **PGLib 500-bus GOC typical-operations** snapshot,
+   a stock single-step AC build without added storage or Tracy inputs.
+   No donor starts, recovery ladder, four-arm sweep on these seven, or repeat
+   of the old compile-only matrix. One pair per fixture describes those
+   observations; it does not estimate timing variability.
 
-### Timing and adoption
+**Compare like with like.** Keep automatic sparse dispatch off. Before launch,
+bind fixture hashes, production and harness sources, lockfile, machine,
+Python/CVXPY/SparseDiffPy/cyipopt/IPOPT and linear-solver builds, per-case
+preparation, initialization and effective native settings. Verify the actual
+physical and shared auxiliary starts/bounds by identity, accounting for
+removed fixed-rating coordinates as above; identical full native lengths
+are not required. Use one serial worker and one numerical thread. Freeze
+resource limits (proposed 3,600 s per whole worker, 16 GiB sampled RSS),
+iteration limits and physical/accounting tolerances before running. Preserve
+the original seven fixtures' audits and predeclare margins for differences in
+device cost, ENS where applicable, and build-through-extraction wall time.
 
-Keep the four timed single-period arms: maps dense/sparse crossed with
-**stock limits** (scalar, division) or **candidate limits** (batched,
-reciprocal multiplication). Disable automatic sparse dispatch in all arms.
-The thermal contrast measures the two thermal changes together. Do not
-attribute a timing difference to grouping or arithmetic alone.
-Use separate reference/candidate revisions or experiment-private bindings,
-not permanent public switches. Pin the baseline to `d60502fb3` or document
-production-tree identity to it; record candidate source/lockfile, actual
-Python/CVXPY/SparseDiffPy/cyipopt/IPOPT/linear-solver builds, machine,
-case bytes, preparation, native start and effective options. In a serial
-one-thread environment, time one untimed warmup then three fresh builds per
-arm/fixture, rotating arm order across repetitions. Report each elapsed time,
-median and range. Primary clock: before public build through extraction;
-exclude imports, case I/O, independent audits and profiling. On separate
-instrumented pairs distinguish build, DNLP reductions, derivative setup,
-native solve and extraction. Record IPOPT exit, iteration count, equality
-and inequality Jacobian slots, lower Hessian slots, and
-`PDSystemSolverTotal` **wall** (not pure factorization time). Mark missing
-counters unavailable. Small-case timings and pypower8 are context, not
-speed targets. Report all failures; compare speed only on accepted pairs.
+**What to report.** The primary clock covers public build, solve and extraction.
+Keep imports, case I/O, independent audit and profiling outside it. Inspect
+the graph on a separate build; do not precompile a timed model. Capture the
+actual native start and options at handoff, but exclude benchmark-only hook
+time from the primary measurement and report it separately. Verify, hash,
+compress and write the captured receipt after timing; the existing worker's
+in-clock receipt write is not part of the original 88 ms comparison. For
+every case show each arm's disposition, IPOPT exit and iterations,
+native seconds, build-through-extraction seconds when available, sampled peak
+RSS and physical audit. Distinguish acceptance of an individual solution
+from agreement between solutions: compare independently reconstructed cost,
+ENS, curtailment and device trajectories where applicable. Keep materially
+different local dispatches visible. Report speedup only for comparable,
+audited pairs with matched settings and starts. Keep all failures and
+consumed effort in the denominator for completion. Build, DNLP reductions,
+derivative setup, extraction, stored derivative counts and IPOPT's
+`PDSystemSolverTotal` wall time are diagnostic breakdowns when available,
+not alternative definitions of end-to-end time.
 
-Reuse the [matched benchmark infrastructure](../experiments/ac_spatial_vectorization/README.md)
-for longer runs, with new results kept separate: one serial worker/one
-numerical thread, proposed limits of 16 GiB sampled RSS and 3,600 s per
-worker; freeze settings and timings before launch. Retain each attempt,
-audit and exit, resume only unfinished work, and issue a compact final report.
-The seven-case first-slice matrix need not be repeated to answer this question.
-
-**Decision for Bennet:** approve or revise the AC-only, metadata-preserving
-design and bounded gates before implementation/execution. Recommend a default
-only if both changes preserve the contracts and physical checks, pass the
-historical 6047 regression, yield repeatable single-period gains beyond timing
-spread, and meet the predeclared margins in the production multihour pair.
-If only one slice qualifies, propose that slice alone. If the gain is
-confined to single-step and multistep regresses,
-consider a single-step-only rollout under separate review; otherwise retain
-stock. Missing historical inputs, unresolved dual/physics discrepancies or
-an unrepeatable benefit defer the affected decision. No solver tuning,
-general DNLP modifications or broader timing campaign are implied.
+**Completion and decision.** Reuse the [serial benchmark supervision and
+resume protocol](../experiments/ac_spatial_vectorization/README.md#stops-and-resume)
+with a new binding and result directory; the older runner's hard-coded
+revision pair and work list are not this study. Select the shared supervisor's
+`journal_stop=True` path, as in the [isolated hour-6047 runner](../experiments/case118_spacetime_pq_replay/hour6047_isolated_timed.py).
+Before launch, rehearse with a fake worker: interrupt cleanup after a recorded
+resource-limit stop and verify that resume retains the censored unit, does not
+retry it, and selects the correct next unit. A numerical rejection,
+audit failure or observed per-arm resource limit is a terminal observation
+for that attempt: preserve it and continue the other arms and cases.
+An unmatched input/start, loss of required monitoring or unconfirmed cleanup
+is not a numerical result; stop affected execution for review. Resume only
+unfinished work under unchanged settings. The historical hour-6047 rejection
+remains evidence against an unconditional multistep default, not a reason to
+skip this study. Report single-period and multihour findings separately; no
+default change, solver tuning, isolated-arm follow-up or launch is authorized
+by this plan. Runner review and owner execution approval are separate steps.
