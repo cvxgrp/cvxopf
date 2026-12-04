@@ -151,7 +151,7 @@ def stop_owned_child(process, record):
         record["cleanup_errors"] = errors
 
 
-def supervise(command, directory, root, limits, env, lock_fd, *, rss_reader=read_rss):
+def supervise(command, directory, root, limits, env, lock_fd, *, rss_reader=read_rss, journal_stop=False):
     """Run one child. As in E3, log to disk and reap before publishing supervision."""
     began = time.monotonic()
     deadline = began + limits["wall_seconds"]
@@ -221,15 +221,24 @@ def supervise(command, directory, root, limits, env, lock_fd, *, rss_reader=read
     except Exception as exc:
         record["error"] = f"{type(exc).__name__}: {exc}"
     finally:
-        os.close(read_fd)
-        os.close(write_fd)
-        if process is not None:
-            stop_owned_child(process, record)
-        record.update(ended_utc=utc(), worker_seconds=time.monotonic() - began)
-        if record.get("child_reaped") is False:
-            record.update(worker_seconds=max(record["worker_seconds"], limits["wall_seconds"]),
-                          unknown_effort=True, accounting="at_least_attempt_ceiling_not_measured")
-        atomic_immutable_json(directory / "supervision.json", record)
+        try:
+            if journal_stop and process is not None and record["disposition"] != "exited":
+                path = directory / "stop-trigger.json"
+                atomic_immutable_json(path, dict(
+                    **record, utc=utc(), request_sha256=sha256_path(directory / "request.json"),
+                    elapsed_before_cleanup=time.monotonic() - began,
+                ))
+                record["stop_trigger_sha256"] = sha256_path(path)
+        finally:
+            os.close(read_fd)
+            os.close(write_fd)
+            if process is not None:
+                stop_owned_child(process, record)
+            record.update(ended_utc=utc(), worker_seconds=time.monotonic() - began)
+            if record.get("child_reaped") is False:
+                record.update(worker_seconds=max(record["worker_seconds"], limits["wall_seconds"]),
+                              unknown_effort=True, accounting="at_least_attempt_ceiling_not_measured")
+            atomic_immutable_json(directory / "supervision.json", record)
     return record
 
 
@@ -285,6 +294,18 @@ def predecessor_status(root, binding):
     return attempts, {a["id"]: a for a in attempts if a["disposition"] in TERMINAL}
 
 
+def stop_trigger(directory):
+    path = directory / "stop-trigger.json"
+    if not path.exists():
+        return None
+    receipt = read(path)
+    if (receipt["request_sha256"] != sha256_path(directory / "request.json")
+            or receipt["disposition"] not in
+            RESOURCE_LIMITS | {"operator_stop", "monitoring_failure", "supervisor_failure", "launch_failure"}):
+        raise ValueError(f"Stop trigger differs from its attempt reservation: {directory}")
+    return receipt, sha256_path(path)
+
+
 def status(root, *, inherited=None):
     """Project immutable receipts; progress.json is only a convenience copy."""
     binding = read(root / "binding.json")
@@ -304,8 +325,16 @@ def status(root, *, inherited=None):
             raise ValueError(f"Attempt identity differs from the binding: {directory}")
         attempt = dict(**unit, ordinal=ordinal, path=str(directory.relative_to(root)), disposition="pending")
         supervision = directory / "supervision.json"
+        trigger = stop_trigger(directory)
+        if trigger is not None:
+            attempt["stop_trigger"] = trigger[0]
         if supervision.exists():
             sup = read(supervision)
+            if trigger is None and "stop_trigger_sha256" in sup:
+                raise ValueError(f"Supervision lost its recorded stop trigger: {directory}")
+            if trigger is not None and (sup.get("stop_trigger_sha256") != trigger[1]
+                                        or sup["disposition"] != trigger[0]["disposition"]):
+                raise ValueError(f"Supervision conflicts with the recorded stop trigger: {directory}")
             attempt.update(sup)
             if sup.get("child_reaped") is False:
                 attempt["cleanup_failed"] = True
@@ -321,6 +350,8 @@ def status(root, *, inherited=None):
             if unit["phase"] == "solve":
                 attempt["native_log"] = native_log(directory / "worker.log")
         else:
+            if trigger is not None:
+                attempt["cleanup_pending"] = True
             for key, name in (("phase_status", "phase.json"), ("launch", "launch.json")):
                 if (directory / name).exists():
                     attempt[key] = read(directory / name)
@@ -349,14 +380,25 @@ def reconcile(root, limits):
         if not path.exists():
             # No final resource/exit receipt: retain partial evidence but do not
             # credit a worker-only result. Charge the ceiling as an estimate.
-            atomic_immutable_json(path, dict(
+            report = dict(
                 disposition="interrupted_supervisor", returncode=None, samples=0, peak_rss_mib=None,
                 worker_seconds=limits["wall_seconds"], unknown_effort=True,
                 accounting="charged_attempt_ceiling_not_measured", ended_utc=utc(),
-            ))
+            )
+            if (trigger := stop_trigger(directory)) is not None:
+                # The inherited lifetime lock excludes a still-running child.
+                # It does not recover the original exit code or a reap receipt.
+                record, digest = trigger
+                report.update(disposition=record["disposition"], samples=record["samples"],
+                              peak_rss_mib=record["peak_rss_mib"], stop_trigger_sha256=digest,
+                              worker_seconds=max(limits["wall_seconds"], record["elapsed_before_cleanup"]),
+                              accounting="charged_ceiling_or_pre_cleanup_elapsed_not_measured_total",
+                              cleanup_recovery="lifetime_lock_reacquired_no_exit_status")
+            atomic_immutable_json(path, report)
 
 
-def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rss, after=None):
+def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rss, after=None,
+            journal_stop=False, project=None):
     """Run/reconcile under a single supervisor lock; command injection is test-only."""
     with ExitStack() as locks:
         lock = locks.enter_context((root / "supervisor.lock").open("a"))
@@ -382,12 +424,18 @@ def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rs
         atomic_immutable_json(invocation / "start.json", dict(utc=utc(), binding_sha256=expected, resume=resume))
         outcome = "infrastructure_failure"
         diagnostic = {}
+
+        def progress_snapshot():
+            progress = status(root, inherited=inherited)
+            return progress if project is None else project(root, progress)
+
         try:
             while True:
-                progress = status(root, inherited=inherited)
+                progress = progress_snapshot()
                 atomic_json(root / "progress.json", progress)
                 if not progress["pending"] or stop_requests(root):
-                    outcome = "complete" if not progress["pending"] else "operator_stop"
+                    outcome = (progress.get("completion_outcome", "complete")
+                               if not progress["pending"] else "operator_stop")
                     break
                 unit = progress["pending"][0]
                 ordinal = len(progress["attempts"]) + 1
@@ -401,10 +449,12 @@ def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rs
                 directory = reserve(root, ordinal, dict(
                     **unit, ordinal=ordinal, binding_sha256=expected,
                 ))
-                sup = supervise(command, directory, root, limits, env, lock.fileno(), rss_reader=rss_reader)
+                options = {"journal_stop": True} if journal_stop else {}
+                sup = supervise(command, directory, root, limits, env, lock.fileno(),
+                                rss_reader=rss_reader, **options)
                 if after is not None:
                     after(directory)
-                progress = status(root, inherited=inherited)
+                progress = progress_snapshot()
                 atomic_json(root / "progress.json", progress)
                 if sup.get("child_reaped") is False:
                     outcome = "cleanup_failure"
