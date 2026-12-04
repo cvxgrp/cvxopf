@@ -295,7 +295,7 @@ the production tests and benchmark must work without that script.
    field. Preserve all six extracted terminal fields, units, order, shapes
    and unsuccessful-result schema.
 
-### Correctness before timing
+### Correctness checks and separate solve approval
 
 - **Isolate the two thermal changes without solving.** On a four-rated-branch,
   three-period example, cross grouping (one inequality per branch end vs.
@@ -323,9 +323,10 @@ the production tests and benchmark must work without that script.
   Structural zeros/order may change; numerical derivatives in matched
   coordinates should agree. Cover sparse/dense P/Q and the existing
   `vectorize_pq` override without expanding the timing matrix.
-- **Public solves after authorization.** Use the four assembly arms on
-  nominal Case9, nominal Case118 and the 331-MVA Case118. Require successful
-  native termination, public optimal status and finite complete outputs.
+- **Public correctness solves require separate owner approval.** Use the four
+  assembly arms on nominal Case9, nominal Case118 and the 331-MVA Case118.
+  Require successful native termination, public optimal status and finite
+  complete outputs.
   Recompute from voltages and physical branch admittances (including taps,
   charging and shunts): both terminal powers, bus P/Q balance against actual
   device injections, voltage/device bounds, each enforced MVA limit, and
@@ -340,14 +341,17 @@ the production tests and benchmark must work without that script.
   for the bundled cases; freeze before running. Also apply the existing
   [snapshot audit settings](../experiments/ac_spatial_vectorization/settings.example.json)
   for independent cost reconstruction and bounds. A changed local solution
-  is a reported difference, not an excuse to adjust tolerances.
+  is a reported difference, not an excuse to adjust tolerances. These are
+  separate from the timed study; approval to run the benchmark does not include
+  them.
 - **Time coupling.** Check single vs multistep T=1 and stepwise vs
   time-vectorized T=3 with the [Case9 storage/terminal fixture](../tests/test_vectorized_ac.py)
   (half-hour intervals, 25-MWh initial and equality-terminal state, distinct
   loads across time). Audit all bus/branch/time rows, storage
   power and every SoC transition from the same initial state, terminal
   policy, and integrated cost; check public time-first result order. Use
-  that fixture's original acceptance tolerances. Check stock and combined,
+  that fixture's original acceptance tolerances. Any time-coupling solves
+  also require separate approval. Check stock and combined,
   including the supported prepared path with its full
   start and multiplier restoration; use isolated arms if a difference needs
   attribution. Solver timing is not a CI pass/fail test.
@@ -414,19 +418,25 @@ old seven-case timings for newly measured baselines.
    committed limit change on baseline maps), and combined. Verify which
    production operands and limit expressions reach each build; use
    experiment-private bindings for mixed arms, not new public switches.
-   Use the arm order listed above. In each arm's worker, warm up once, then
-   time three fresh models, retaining each audited repetition by arm and
-   repetition number before proceeding. After interruption, keep finalized
-   observations; warm the replacement process outside the clock before timing
-   only the missing repetitions. Record all warmups, including replacements,
-   as effort, never as timed samples. Report every observation and the accepted
-   count out of three. Report the three-run median and range only for a complete
-   accepted series, and the baseline/combined median ratio only when both series
-   qualify. A smaller ratio than the original ~20× is a result, not a reason
-   to tune settings or withhold the seven other cases. The retained 34.4 ms
+   Use the arm order listed above. In each arm's worker, run one untimed warmup
+   with the same acceptance checks. Only an accepted warmup admits the three
+   timed fresh models. If the warmup is numerically rejected, fails the audit,
+   or hits a resource limit, retain its outcome and effort, skip that arm's
+   remaining timed repetitions, and proceed to the next arm. Mark skipped
+   repetitions as not run, not as failed solves. Retain each timed repetition
+   by arm and repetition number. A numerical or audit rejection of a timed
+   repetition does not block the next one while the worker is within its limits.
+   After an interruption that leaves work pending, keep finalized observations;
+   on authorized resume, warm the
+   replacement process before timing only the remaining pending repetitions.
+   The same warmup rule applies. Record all warmups as effort, never as timed
+   samples. Report every observation and the accepted count out of three.
+   Report the three-run median and range only for a complete accepted series,
+   and the baseline/combined median ratio only when both series qualify. A
+   smaller ratio than the original ~20× is a result, not a reason to tune
+   settings or withhold the seven other cases. The retained 34.4 ms
    pypower8/MIPS time is cross-package context, not a CVXOPF arm or target.
-   Case9 and the tightened 331-MVA variant remain separate correctness checks;
-   neither is the nominal speed fixture or a ninth study case.
+   Separately approved correctness solves are not part of the timing counts.
 2. **Then compare baseline versus combined on all seven original fixtures.**
    Run one fresh solve of each arm per fixture (14 attempts before any
    interruptions); counterbalance arm order across cases. Use the
@@ -447,27 +457,48 @@ Python/CVXPY/SparseDiffPy/cyipopt/IPOPT and linear-solver builds, per-case
 preparation, initialization and effective native settings. Verify the actual
 physical and shared auxiliary starts/bounds by identity, accounting for
 removed fixed-rating coordinates as above; identical full native lengths
-are not required. Use one serial worker and one numerical thread. Freeze
-resource limits (proposed 3,600 s per whole worker, 16 GiB sampled RSS),
-iteration limits and physical/accounting tolerances before running. Preserve
-the original seven fixtures' audits and predeclare margins for differences in
-device cost, ENS where applicable, and build-through-extraction wall time.
+are not required. Use one serial worker and one numerical thread. Enforce
+3,600 s and 16 GiB sampled RSS per whole worker. For the nominal Case118
+probe, that hour covers the warmup, all three repetitions, and worker
+overhead together; it does not reset between solves. For the other seven
+fixtures, it covers each single-solve worker. Freeze iteration limits and
+physical/accounting tolerances before running. Preserve the original audits.
 
-**What to report.** The primary clock covers public build, solve and extraction.
-Keep imports, case I/O, independent audit and profiling outside it. Inspect
-the graph on a separate build; do not precompile a timed model. Capture the
-actual native start and options at handoff, but exclude benchmark-only hook
-time from the primary measurement and report it separately. Verify, hash,
-compress and write the captured receipt after timing; the existing worker's
-in-clock receipt write is not part of the original 88 ms comparison. For
-every case show each arm's disposition, IPOPT exit and iterations,
-native seconds, build-through-extraction seconds when available, sampled peak
-RSS and physical audit. Distinguish acceptance of an individual solution
-from agreement between solutions: compare independently reconstructed cost,
-ENS, curtailment and device trajectories where applicable. Keep materially
-different local dispatches visible. Report speedup only for comparable,
-audited pairs with matched settings and starts. Keep all failures and
-consumed effort in the denominator for completion. Build, DNLP reductions,
+**Proposed paired-result margins.** Use these as reporting thresholds, subject
+to owner approval before binding. They do not change the solver settings or
+any individual solution's physical and accounting acceptance checks.
+
+| Quantity | Proposed margin relative to the matched baseline |
+| --- | --- |
+| Operating cost excluding load-shedding penalties | Absolute difference at most **0.01 cost units + 0.01% of the absolute baseline operating cost**. Use independently reconstructed costs and still report the total objective, including any shedding penalty. |
+| Energy not served (ENS), where applicable | Absolute difference at most **0.01 MWh + 0.001% of baseline ENS** over the entire window. Sum shed MW across loads and intervals, multiplied by the interval length in hours. |
+| Build-through-extraction wall time | Flag a regression when the candidate is slower by **more than the larger of 0.10 s or 10% of baseline time**. Use complete three-run medians for the nominal speed probe, and observed paired times for the seven other fixtures. |
+
+The cost and ENS floors give the margins meaning near zero. For scale, a
+49-cost-unit baseline gives a cost margin of about 0.015 cost units, while
+571,000 MWh of ENS gives an ENS margin of about 5.72 MWh. Report actual deltas
+even within these margins. If cost or ENS is outside its margin, keep both
+physically accepted results and show their times, but flag the outcome
+difference and omit a like-for-like speedup claim. Report reactive dispatch
+differences without treating them as an acceptance or agreement threshold.
+The timing margin is a regression flag, not a test of statistical repeatability.
+
+**What to report.** The primary clock covers public build, solve and extraction
+on the quiet path, with no verbose IPOPT logging or profiling. Keep imports,
+case I/O and independent audit outside it. Inspect the graph on a separate
+build; do not precompile a timed model. Capture the actual native start and
+options in memory at handoff. Exclude and report benchmark-only capture time
+separately; verify, hash, compress and write the receipt after timing. The
+existing worker's in-clock receipt write is not part of the original 88 ms
+comparison. For every case show each arm's disposition, primary time when
+available, sampled peak RSS and physical audit. Report IPOPT exit, iterations,
+and native seconds when available on the quiet path; otherwise mark the missing
+fields unavailable. Do not change logging or rerun an arm just to fill them.
+Distinguish acceptance of an individual solution from agreement between
+solutions: compare cost, ENS, curtailment and device trajectories where
+applicable. Keep materially different local dispatches visible. Report speedup
+only for comparable, audited pairs with matched settings and starts. Keep all
+failures and consumed effort in the denominator for completion. Build, DNLP reductions,
 derivative setup, extraction, stored derivative counts and IPOPT's
 `PDSystemSolverTotal` wall time are diagnostic breakdowns when available,
 not alternative definitions of end-to-end time.
@@ -480,8 +511,10 @@ revision pair and work list are not this study. Select the shared supervisor's
 Before launch, rehearse with a fake worker: interrupt cleanup after a recorded
 resource-limit stop and verify that resume retains the censored unit, does not
 retry it, and selects the correct next unit. A numerical rejection,
-audit failure or observed per-arm resource limit is a terminal observation
-for that attempt: preserve it and continue the other arms and cases.
+audit failure or observed resource limit is a terminal observation for that
+attempt: preserve it and continue the other arms and cases. A whole-worker
+resource limit ends that worker's series; retain finalized repetitions and
+distinguish a censored repetition from those never started.
 An unmatched input/start, loss of required monitoring or unconfirmed cleanup
 is not a numerical result; stop affected execution for review. Resume only
 unfinished work under unchanged settings. The historical hour-6047 rejection
