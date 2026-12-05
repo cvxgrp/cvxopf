@@ -32,6 +32,13 @@ def compare_accepted(reference, variant, margins):
     if any(a[k] != b[k] for k in ("start_sha256", "common_coordinates_sha256", "native_options_sha256")):
         pair["reason"] = "Starts or effective native options differ"
         return pair
+    return compare_physical_results(reference, variant, margins)
+
+
+def compare_physical_results(reference, variant, margins):
+    """Compare accepted outcomes after the caller verifies its pairing contract."""
+    pair = dict(dispositions=["accepted", "accepted"], comparable=False)
+    a, b = reference["metrics"], variant["metrics"]
     cost = b["operating_cost"] - a["operating_cost"]
     cost_limit = margins["cost_abs"] + margins["cost_rel"] * abs(a["operating_cost"])
     ens = None

@@ -43,16 +43,18 @@ class WindowFixture:
     stepwise_start: dict
     provenance: dict
 
-    def build(self):
-        """Build through the selected production snapshot and assign named values."""
+    def kwargs(self, formulation="ac"):
+        """Use one physical request for the AC model and its SOCP relaxation."""
         inputs = self.inputs
         opts = replace(inputs.options, vectorize_pq=True,
-                       numerical_preparation=preparation_policy("ac", "component_first"))
+                       numerical_preparation=preparation_policy(
+                           formulation, "component_first" if formulation == "ac" else "hourly",
+                       ))
         if (inputs.hvdc or inputs.df_load_q is None or inputs.df_nd is None
                 or any(load.shedding_cost_per_mwh is not None for load in inputs.loads)):
             raise ValueError("Expected the fixed-load annual fleet without HVDC")
-        build = build_opf_multistep(
-            inputs.case, T=STOP - START, formulation="ac", temporal_assembly="vectorized",
+        return dict(
+            case=inputs.case, T=STOP - START, formulation=formulation, temporal_assembly="vectorized",
             options=opts, delta=inputs.delta, storage=list(self.storage),
             generators=list(inputs.generators), loads=list(inputs.loads),
             nondispatchable=list(inputs.nondispatchable),
@@ -60,6 +62,8 @@ class WindowFixture:
             df_load_q=inputs.df_load_q.iloc[START:STOP].copy(),
             df_nd=inputs.df_nd.iloc[START:STOP].copy(), automatic_sparse_dispatch=False,
         )
+
+    def assign_causal_start(self, build):
         if build.automatic_sparse_dispatch:
             raise ValueError("The hour-6047 builder enabled automatic sparse dispatch")
         initial = [unit.initial_soc for unit in self.storage]
@@ -69,6 +73,11 @@ class WindowFixture:
         ):
             raise ValueError("The archived causal start does not map to the production build")
         streaming.assign_start(build, assigned)
+
+    def build(self):
+        """Build through the selected production snapshot and assign named values."""
+        build = build_opf_multistep(**self.kwargs())
+        self.assign_causal_start(build)
         return build
 
     def verify_hourly_inputs(self, build):

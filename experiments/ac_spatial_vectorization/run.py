@@ -34,7 +34,12 @@ THREADS = dict.fromkeys(
 )
 RESOURCE_LIMITS = {"wall_limit", "rss_limit"}
 WORKER_REPORTS = {"accepted", "measured", "native_rejection", "audit_rejection"}
-TERMINAL = WORKER_REPORTS | RESOURCE_LIMITS
+SOLVE_REPORTS = WORKER_REPORTS - {"measured"}
+PUBLICATION_OUTCOMES = {
+    "compile": {"measured"}, "solve": SOLVE_REPORTS,
+    "donor": {"recovered_candidate", "no_usable_seed"}, "seeded": SOLVE_REPORTS | {"not_run"},
+}
+TERMINAL = set().union(RESOURCE_LIMITS, *PUBLICATION_OUTCOMES.values())
 RSS_EXIT_GRACE_SECONDS = .25
 CLEANUP_WAIT_SECONDS = 2.
 
@@ -82,7 +87,7 @@ def check_publication(directory, phase):
     if completion["starts"] != {path.name: sha256_path(path) for path in starts if path.exists()}:
         raise ValueError(f"Starting-point archive changed: {directory}")
     record = read(archive)
-    allowed = {"measured"} if phase == "compile" else WORKER_REPORTS - {"measured"}
+    allowed = PUBLICATION_OUTCOMES[phase]
     if (record["request_sha256"] != request_sha or record["outcome"] != completion["outcome"] or
             record["outcome"] not in allowed):
         raise ValueError(f"Publication disposition mismatch: {directory}")
@@ -338,7 +343,14 @@ def status(root, *, inherited=None):
             attempt.update(sup)
             if sup.get("child_reaped") is False:
                 attempt["cleanup_failed"] = True
-                if sup["disposition"] not in RESOURCE_LIMITS:
+                recovery_path = directory / "cleanup-recovery.json"
+                if unit["phase"] != "group" and recovery_path.exists():
+                    recovery = read(recovery_path)
+                    if (recovery["supervision_sha256"] != sha256_path(supervision)
+                            or recovery["evidence"] != "inherited_lifetime_lock_reacquired"):
+                        raise ValueError(f"Cleanup recovery does not match supervision: {directory}")
+                    attempt.update(cleanup_failed=False, cleanup_recovery=recovery)
+                elif sup["disposition"] not in RESOURCE_LIMITS:
                     attempt.update(disposition="cleanup_failure", supervisor_disposition=sup["disposition"])
             elif sup["disposition"] == "exited":
                 if sup["returncode"] == 0 and sup["samples"] > 0 and (directory / "completion.json").exists():
@@ -347,7 +359,7 @@ def status(root, *, inherited=None):
                 else:
                     attempt["disposition"] = ("monitoring_failure" if not sup["samples"]
                                                else "worker_failure")
-            if unit["phase"] == "solve":
+            if unit["phase"] in {"solve", "seeded"}:
                 attempt["native_log"] = native_log(directory / "worker.log")
         else:
             if trigger is not None:

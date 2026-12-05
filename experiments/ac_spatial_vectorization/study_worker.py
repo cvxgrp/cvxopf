@@ -22,7 +22,10 @@ from cvxopf import _cost_coordinates
 
 from . import binding, preflight, run, study
 from .study_coordinates import comparable, model_labels, ordered_handoff
-from .worker import ac_problem, audit, build_model, e3, extract_results, serializable, watch_supervisor
+from .worker import (
+    ac_problem, audit, build_model, e3, extract_results, native_layout, serializable,
+    verify_model_coordinates, watch_supervisor,
+)
 
 
 class AdmissionComplete(BaseException):
@@ -44,9 +47,9 @@ def experience(fixture, metadata, kwargs):
 
 
 def measure(kwargs, side, options, *, expected=None, admission=False, build_factory=None,
-            validate_build=None, verify_at_entry=False):
+            validate_build=None, verify_at_entry=False, check_handoff=None):
     """Observe the real solve handoff; admission replaces the native constructor entirely."""
-    if not admission and expected is None:
+    if not admission and expected is None and check_handoff is None:
         raise ValueError("A timed measurement requires a previously admitted handoff")
     native_factory = cyipopt.Problem
     state = dict(capture_seconds=0.)
@@ -92,7 +95,15 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
         before = perf_counter()
         capture_physical()
         state["capture_seconds"] += perf_counter() - before
-        return real_transform(build)
+        transformed, bindings = real_transform(build)
+        if check_handoff is not None:
+            before = perf_counter()
+            state["cost_maps"] = {
+                b.coordinate.variable.id: dict(solver_variable_id=b.leaf.id, scale=b.scale,
+                                               physical_start=b.physical_start) for b in bindings
+            }
+            state["capture_seconds"] += perf_counter() - before
+        return transformed, bindings
 
     def capture_signature():
         data, fixed = state["adapter"]
@@ -108,6 +119,30 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
     def require_signature(signature):
         if any(value != expected[key] for key, value in signature.items()):
             raise ValueError("IPOPT start, layout, bounds or options differ from solver-free admission")
+
+    def validate_entry(x0):
+        signature = capture_signature()
+        data, fixed = state["adapter"]
+        bounds = data["_bounds"]
+        assigned = bounds.x0
+        projected = assigned.copy()
+        if fixed is not None:
+            projected[fixed.fixed] = fixed.values
+            actual = fixed.expand(x0)
+        else:
+            actual = x0
+        if not np.array_equal(actual, projected):
+            raise ValueError("IPOPT did not receive the canonical start after fixed-coordinate removal")
+        layout = native_layout(bounds.main_var)
+        verify_model_coordinates(
+            state["build"], state["physical_start"], {entry["id"]: entry for entry in layout},
+            state.get("cost_maps", {}), assigned, actual,
+        )
+        signature["layout_sha256"] = ordered_handoff(
+            state["receipt"], data, fixed, state["attrs"][0], include_start=False,
+        )
+        check_handoff(signature)
+        state["signature"] = signature
 
     class Native:
         def __init__(self, **native):
@@ -132,6 +167,15 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
                                     x0=x0.copy(), **{k: self.native[k].copy() for k in ("lb", "ub", "cl", "cu")})
             state["native_dimensions"] = (self.native["n"], self.native["m"])
             state["capture_seconds"] += perf_counter() - before
+            if check_handoff is not None:
+                before = perf_counter()
+                try:
+                    validate_entry(x0)
+                except ValueError as exc:
+                    # Prepared AC can wrap callback rejections in SolverError.
+                    state["handoff_error"] = exc
+                    raise
+                state["capture_seconds"] += perf_counter() - before
             if admission:
                 raise AdmissionComplete
             if verify_at_entry:
@@ -177,6 +221,8 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
             if not admission:
                 raise
         except cp.error.SolverError:
+            if "handoff_error" in state:
+                raise state["handoff_error"] from None
             if state.get("native_status") in {None, 0}:
                 raise
         if not admission and state.get("native_status") == 0:
@@ -191,7 +237,7 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
     if admission:
         labels, ratings, batched = model_labels(build, state["thermal"], side)
         signature.update(comparable(data, state["smooth"], attr_map, labels, ratings, batched, fixed))
-    else:
+    elif expected is not None and check_handoff is None:
         require_signature(signature)
         signature = expected
     receipt["signature"] = signature
@@ -200,7 +246,7 @@ def measure(kwargs, side, options, *, expected=None, admission=False, build_fact
     metrics.update(build_to_extraction_seconds=measured if result is not None else None,
                    observed_public_seconds=measured,
                    start_sha256=state["receipt"]["signature"]["physical_start_sha256"],
-                   common_coordinates_sha256=state["receipt"]["signature"]["common_sha256"],
+                   common_coordinates_sha256=signature.get("common_sha256"),
                    native_options_sha256=e3.input_digest(state["receipt"]["signature"]["native_options"]))
     return build, result, metrics, state["receipt"]
 

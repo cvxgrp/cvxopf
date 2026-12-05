@@ -225,15 +225,19 @@ def solve(build, settings, capture):
     return observable
 
 
-def start_receipt(data, adapter_options, native_options, cache):
+def native_layout(variables):
     offset, layout = 0, []
-    for variable in data["problem"].variables():
+    for variable in variables:
         stop = offset + variable.size
         layout.append(dict(id=variable.id, name=variable.name(), shape=variable.shape, start=offset, stop=stop))
         offset = stop
+    return layout
+
+
+def start_receipt(data, adapter_options, native_options, cache):
     mapping = getattr((cache or {}).get("oracles"), "mapping", None)
     fixed = None if mapping is None else dict(free=mapping.free, fixed=mapping.fixed, values=mapping.values)
-    return dict(x0=data["x0"].copy(), full_canonical_layout=layout, fixed=fixed,
+    return dict(x0=data["x0"].copy(), full_canonical_layout=native_layout(data["problem"].variables()), fixed=fixed,
                 explicit_adapter_options=adapter_options, native_add_options=dict(native_options))
 
 
@@ -259,6 +263,13 @@ def verify_start(build, physical, receipt):
         if receipt["fixed"] is not None:
             raise ValueError("Unexpected coordinate reduction for stock IPOPT")
         actual = assigned = raw
+    adjusted = verify_model_coordinates(build, physical, layout, maps, assigned, actual)
+    return dict(physical_start_sha256=e3.input_digest(adjusted), cost_coordinate_maps=list(maps.values()),
+                assigned_full_x0=assigned, effective_physical_start=adjusted)
+
+
+def verify_model_coordinates(build, physical, layout, maps, assigned, actual):
+    """Check named physical and cost leaves against the full native layout."""
     if max(row["stop"] for row in layout.values()) != actual.size:
         raise ValueError("Canonical starting layout does not cover the full vector")
     adjusted = {}
@@ -282,8 +293,7 @@ def verify_start(build, physical, receipt):
         adjusted[name] = actual[indices].reshape(variable.shape, order="F") / scale
     if set(adjusted) != set(physical):
         raise ValueError("Native physical starting namespaces differ")
-    return dict(physical_start_sha256=e3.input_digest(adjusted), cost_coordinate_maps=list(maps.values()),
-                assigned_full_x0=assigned, effective_physical_start=adjusted)
+    return adjusted
 
 
 def watch_supervisor(fd):

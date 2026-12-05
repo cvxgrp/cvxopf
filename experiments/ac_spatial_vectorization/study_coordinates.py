@@ -160,7 +160,7 @@ def comparable(data, smooth_record, attr_map, labels, ratings, batched, fixed):
                 variables=len(actual[0]), rows=len(actual[3]))
 
 
-def ordered_handoff(receipt, data, fixed, attrs):
+def ordered_handoff(receipt, data, fixed, attrs, *, include_start=True):
     """Verify the bound arm-local order after timing, without walking its graph."""
     known = {v.id: v.name() for v in attrs.variables()}
     names = [(known.get(v.id), v.shape) for v in data["_bounds"].main_var]
@@ -168,7 +168,7 @@ def ordered_handoff(receipt, data, fixed, attrs):
     fields = ("x0", "lb", "ub", "cl", "cu")
     if not all(np.array_equal(receipt[k], data[k]) for k in fields):
         raise ValueError("Actual IPOPT entry altered the observed start or bounds")
-    for key in fields:
+    for key in fields if include_start else fields[1:]:
         array = np.asarray(receipt[key], dtype="<f8")
         digest.update(array.size.to_bytes(8, "little"))
         digest.update(array.tobytes())
