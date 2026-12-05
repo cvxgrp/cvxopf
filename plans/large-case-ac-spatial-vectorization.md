@@ -1,7 +1,8 @@
 # Large-case AC spatial vectorization
 
-**Status (2026-12-04):** three comparisons are complete; the eight-case production
-study is planned, not run. A **terminal definition** calculates real and reactive
+**Status (2026-12-04):** the eight-case production study is complete on the
+pinned dependencies. Next is a proposed nine-case comparison across two
+dependency environments; no new solves are authorized. A **terminal definition** calculates real and reactive
 flow at a branch end. A **thermal limit** constrains the magnitude of that flow
 against its rating. Batching the definitions and rewriting the limits were
 separate changes. The **maps** sum flows at buses (`Rp`) and assign generators
@@ -12,9 +13,10 @@ to buses (`Cg`).
 | 1. [Original seven-case benchmark](../experiments/ac_spatial_vectorization/REPORT.md) | Per-branch → batched **terminal definitions** (`812aa7d62` → `6ab39dac7`). Both used dense maps and per-branch thermal limits. | All seven pairs passed; six finished faster with batched definitions. Large surplus took more iterations and finished later. |
 | 2. [Single-period Case118 speed probe](#what-was-observed-single-period-scratch-experiment) | Starting **with batched definitions already in place** (`d60502fb3`), vary the maps and thermal limits in scratch code. Both changes were subsequently implemented in `511ad8df6` (maps) and `ca3167768` (limits). | Stock → combined was 1,752 → 88 ms within CVXOPF (~20×). The ~52× comparison was stock CVXOPF versus pypower8, not the improvement within CVXOPF. |
 | 3. [Historical hour-6047 replay](../experiments/case118_spacetime_pq_replay/HOUR6047_ISOLATED.md) | Apply the newer map/limit changes to a frozen three-hour model. All four arms retain that historical model's **per-branch terminal definitions**. | Control and limits-only passed (70 and 249 IPOPT iterations); maps-only and combined hit 3,000. This is a convergence counterexample, not a timing replication of step 2. |
-| 4. [Eight-case production study](#eight-case-production-study-planned) **(next)** | Reproduce step 2 with the implemented changes, then reuse step 1's seven **inputs**. Both new production arms keep **batched terminal definitions**. | Open question: how much of the single-period speedup reproduces, and where do the newer changes help, slow convergence, or prevent an accepted solve? |
+| 4. [Eight-case production study](#eight-case-production-study) | Same comparison as step 2 on production snapshots, then baseline vs. combined on step 1's seven **inputs**. Both builders already batch terminal definitions. | All 26 timed solves accepted. Nominal Case118: 1.684 s → 0.089 s (18.9×). Six of the other seven pairs met cost/ENS margins and were 3.72–11.86× faster; large surplus missed the cost margin. |
+| 5. [Dependency comparison on nine production cases](#dependency-comparison-on-nine-production-cases) **(planned)** | Repeat step 4 with CVXPY 1.9.4 / SparseDiffPy 0.10.0. Add the actual three-hour window from step 3 to **both** dependency environments using the **step 4** builders, runner and solve options. | Does upgrading help either assembly, change their relative performance, or change which solves converge on hour 6047? |
 
-Everything below step 3 in this sequence is a proposal, not authority to run.
+Step 3 supplies the ninth case's inputs and motivation, **not** its production control.
 
 ## Starting evidence
 
@@ -400,7 +402,20 @@ The [24-hour large-surplus replay](../experiments/ac_spatial_vectorization/REPLA
 instead observes accepted-quality *iterates* of historical batched attempt
 000045. It is not hour 6047, a new timing arm, or a substitute for this gate.
 
-### Eight-case production study (planned)
+<a id="eight-case-production-study-planned"></a>
+
+### Eight-case production study
+
+**Completed on CVXPY 1.9.3 / SparseDiffPy 0.6.1.** The [study runner and reporting
+instructions](../experiments/ac_spatial_vectorization/PRODUCTION_STUDY.md) apply to
+the retained `production_study_001` under that experiment's `results/`
+(binding SHA-256 `7de0058963880df4c30bd29604e256cd4c611432d11d51f334bbc65413579259`).
+All four warmups and 26 timed solves passed their individual audits; 18 worker
+groups consumed 36.1 minutes in total. Large surplus took 1,011 s vs. 91.9 s,
+but combined's operating cost was 0.0254 lower, outside the 0.0149 margin:
+two accepted solutions, no like-for-like speedup claim. Across the six
+24-hour cases, sampled peak RSS was 4.87–7.30 GiB for baseline and
+1.12–1.17 GiB for combined. The protocol below records what was tested.
 
 This replaces the proposed forced-shedding-only production screen. Forced
 shedding is now one of six 24-hour cases, not an extra pair. **Baseline**
@@ -522,3 +537,132 @@ remains evidence against an unconditional multistep default, not a reason to
 skip this study. Report single-period and multihour findings separately; no
 default change, solver tuning, isolated-arm follow-up or launch is authorized
 by this plan. Runner review and owner execution approval are separate steps.
+
+### Dependency comparison on nine production cases
+
+**Question.** CVXPY 1.9.4 admits SparseDiffPy 0.10.0, which incorporates
+[faster Hessian evaluation for certain sparse products](https://github.com/cvxpy/cvxpy/issues/3683).
+Test the two released packages as **one** change. Measure the effect on each
+production assembly, and whether the advantage of sparse maps plus rewritten
+limits persists. An end-to-end time cannot identify a Hessian speedup, a change
+in IPOPT iterations, or either package's individual contribution.
+
+| Production workload | Pinned: CVXPY 1.9.3 / SparseDiffPy 0.6.1 | Upgraded: CVXPY 1.9.4 / SparseDiffPy 0.10.0 |
+| --- | --- | --- |
+| Nominal Case118, one period: baseline, maps only, limits only, combined | Reuse the four accepted series from step 4 | Same four arms in the same order, each with one audited warmup and three timed fresh builds |
+| Six 24-hour Tracy cases and the one-period PGLib 500 | Reuse the seven baseline/combined pairs from step 4, including large surplus | Repeat all seven pairs, same fixtures, order and settings |
+| Shard 008, hours `[6047,6050)`, three-hour hard-target primary | **New** production combined and baseline, one solve each | **New** production combined and baseline, one solve each, same order |
+
+Reuse the original eight pinned cases from their verified receipts, without
+rerunning or amending their archive. Schedule the pinned 6047 pair first;
+on the upgraded stack preserve the original workload order and append 6047.
+That is **30 new timed solves** (2 pinned + 28 upgraded), **4 upgraded warmups**
+and **22 serial worker groups** before interruptions, assuming the warmups pass.
+There is no second historical four-arm replay, recovery ladder, or extra
+profiling solve in this study.
+
+**Build the ninth fixture from evidence, not from its hour number.** Use the
+[retained primary and its provenance](../experiments/case118_spacetime_pq_replay/HISTORICAL_PROVENANCE.md):
+`s4b-shard-008/ac-006047-spec-00/{request,start}.json` beneath
+`experiments/case118_vectorization_replay/results/case118_vectorization_replay/run/`.
+Resolve and verify the request's references, predecessor and S4 outer inputs;
+use the three annual-study intervals, not a Tracy CSV slice or the entire
+shard. Bind the bus/branch/device identities, P and Q demand, availability,
+ratings, device costs and limits, one-hour step, realized initial energy and
+each device's hard target at boundary 6050. Reconstruct the physical inputs
+against the archived window and preserve the primary's **assigned causal
+start**, including both ends' branch powers and all storage boundaries.
+Neither the converged outcome nor a recovery solution supplies a start.
+
+Build these inputs through the **same production multistep** baseline
+(`d60502fb3`) and combined (`ca3167768`) used in step 4. Use vectorized time
+and P/Q assembly, batched branch-terminal definitions, the multistep
+component-first AC preparation and existing quiet paired IPOPT options,
+with automatic sparse dispatch off. Retain the window's physical model;
+do not import historical builder code or give this case the Tracy devices,
+shedding policy or endpoints. Map the archived physical start by coordinate
+identity and units; check it at the actual solver handoff after preparation.
+Derive new auxiliaries from their definitions and align shared coordinates
+and bounds, accounting for fixed coordinates and rating lifts. Do not copy
+the old flat native vector by position. If a required input, start or audit
+cannot be reproduced, stop before timing and report the discrepancy rather
+than substituting a flat start or another case.
+
+**6047 acceptance (same rule for all four cells).** Require native IPOPT
+status 0, extracted status `optimal`, and finite, identity-aligned results
+of the correct shape for **all three hours**. Route this fixed-load case to
+the [annual AC audit](../experiments/case118_annual_hierarchy/audit.py)
+(`audit_probe`, terminal check on), not the Tracy sheddable-load audit.
+Use the [frozen annual tolerances](../experiments/case118_annual_hierarchy/p0_fixture.py):
+P/Q balance and voltage violation ≤ 1e-6 p.u.; both branch ends within
+1e-4 MVA and 1e-7 normalized squared excess; SoC recurrence ≤ 1e-4 MWh
+and endpoint error ≤ 1e-3 MWh per battery. Retain its curtailment and
+branch-loss checks. Compare injections and both terminal flows reconstructed
+from voltages/admittances with the reported P/Q at 1e-6 p.u. Check fixed
+P/Q withdrawals against the bound demand, and use the annual
+[`box_residuals`](../experiments/case118_annual_hierarchy/s5_speculative_archive.py)
+on the aligned 6047 slice: generator P/Q boxes, storage energy and inverter
+limits, nondispatchable availability, curtailment identity and inverter limits,
+and full fixed-load service. Limits are 1e-6 p.u. of base MVA for power and
+1e-4 MWh for energy. ENS is inapplicable, not a missing shedding output.
+Independently integrate the conditioned generator polynomials in MW and the
+storage cycling cost over the three steps; compare reported cost components
+where exposed and the reported objective against the reconstructed sum using
+the step 4 snapshot accounting tolerance (1e-4 cost units + 1e-8 times the
+absolute reconstructed value). This is a within-solve accounting check,
+distinct from the between-solution cost margin.
+
+Rehearse this audit without solving: use the retained accepted control's
+three-hour result from `timed-hour6047-001` as a positive **audit fixture
+only**. Reject independent copies with a second-hour active balance error
+and with a wrong final battery energy; assert the corresponding residual
+fails in each case. Never feed these result arrays to a new solve.
+
+**Admission and execution.** Preserve the pinned environment and its lock;
+prepare a separate upgraded environment/lock and fresh result roots for the
+two new execution groups. Bind the same CVXOPF production snapshots, fixture
+bytes and effective solver settings. Compare runtime inventories and native
+binaries on the same host, holding Python, NumPy/SciPy, cyipopt, IPOPT/MUMPS,
+BLAS and thread counts fixed. Disclose any unavoidable additional runtime
+change for review before launch. Reuse the existing serial supervisor,
+receipts, stop/resume and reporting path; add only the fixture, cohort
+selection and cross-environment analysis needed. Keep the old archive
+readable under its recorded binding, without requiring the analyzer to run
+under the old environment or editing the old receipts.
+
+Before timing, demonstrate on separate, solver-free builds that each arm
+uses its intended graph, the original eight fixtures match their recorded
+inputs/starts/options, and all four 6047 cells consume the same physical
+problem and start. Inspect the actual DNLP reduction on **both** stacks;
+explain any changed native layout or adapter behavior and verify equivalence
+on the common physical/shared coordinates. Do not weaken the check to get
+the new version through preflight. Rehearse admission, report generation
+using retained and new-format records, and interrupted/resumed work without
+solving. Review the implementation, environment diff and binding digests,
+then seek separate owner launch approval.
+
+Keep step 4's build-through-extraction clock, native timing when available,
+one numerical thread, one worker, **3,600 s and 16 GiB per whole worker**,
+physical audits and reporting margins. Retain unsuccessful attempts, spent
+effort, censored times and missing diagnostics; do not tune or retry a
+numerical rejection. An interruption resumes only unfinished work under its
+own binding. Keep both execution generations separate from analysis revisions.
+
+**Readout.** For each case report (1) pinned vs. upgraded at fixed assembly
+and (2) baseline vs. combined within each stack. For cross-stack deltas use
+the pinned result as reference; for assembly deltas use that stack's baseline.
+Apply the step 4 cost/ENS margins to the actual pair being compared. Show
+acceptance, cost, ENS where applicable, trajectory differences, wall time and
+sampled peak RSS; give a speedup only for matched, accepted, economically
+comparable outcomes. Retain all three nominal samples and their median/range;
+the other fixtures have one observation per cell, not timing distributions.
+Identify the execution sessions in the table: old/new timings are
+**between-session observations**. Matching the host, binaries, thread counts
+and clock limits confounding, but does not eliminate run-to-run host variation.
+Do not rerun the original pinned matrix to estimate it.
+For 6047, lead with **which of the four production solves converge and pass
+the independent audit**. Two pinned passes would show that today's builders
+handle this window even before the upgrade; a pinned rejection and upgraded
+pass for the same assembly would document a changed outcome on this case, not
+prove a general fix. Historical time-only results remain context only.
+This plan authorizes neither dependency adoption nor a change of AC defaults.
