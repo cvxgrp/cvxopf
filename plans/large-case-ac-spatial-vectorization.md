@@ -661,8 +661,10 @@ Identify the execution sessions in the table: old/new timings are
 and clock limits confounding, but does not eliminate run-to-run host variation.
 Do not rerun the original pinned matrix to estimate it.
 For 6047, lead with **which of the four production solves converge and pass
-the independent audit**. Two pinned passes would show that today's builders
-handle this window even before the upgrade; a pinned rejection and upgraded
-pass for the same assembly would document a changed outcome on this case, not
-prove a general fix. Historical time-only results remain context only.
+the independent audit**. If both arms pass before the dependency upgrade,
+that establishes convergence on this window for the pinned baseline
+(`d60502fb3`) and combined (`ca3167768`) builders. Neither includes the
+subsequent thermal-limit revision. A rejection before the upgrade and a pass
+afterward for the same builder would document a changed outcome on this case,
+not prove a general fix. Historical time-only results remain context only.
 This plan authorizes neither dependency adoption nor a change of AC defaults.
