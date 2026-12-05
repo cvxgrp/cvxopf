@@ -715,7 +715,16 @@ hourly relaxations. Match device identities, costs, ratings, hourly P/Q
 demand and availability, initial battery energies, dynamics and per-device
 terminal targets. Preserve the fixed-load vs. sheddable-load distinction.
 Use the stock SOCP for nominal Case118 and the repository's prepared SOCP
-policy for the multistep cases; record its effective settings before launch.
+policy for the multistep cases (normalized device limits, exact fixed boxes,
+and `joint5`). Use the same explicit [prepared E3 CLARABEL profile](../experiments/case118_tracy_2021/e3_prepared.py)
+for all eight donors, independent of how the model is built: QDLDL, one thread,
+5,000 iterations, relative gap `1e-6`, absolute gap and feasibility `1e-10`,
+and minimum termination step `1e-8`. Set the reduced absolute and relative
+gap, feasibility, and absolute and relative infeasibility tolerances to
+`1e-10`, and the reduced k/t ratio tolerance to `1e-6`. Bind the effective
+CLARABEL settings on the upgraded stack before launch; do not vary them by
+fixture or solver outcome. These are explicit solve options, not defaults
+implied by numerical preparation.
 Do not use a published solution, relax an endpoint, or retune a failed arm.
 
 Recover voltage magnitudes and angles with the existing forest routine; copy
@@ -739,29 +748,32 @@ unchanged: both its start hash and its shared-coordinate digest depend on
 `x0`. Apply its cost and ENS margins only after the new pair check and both
 individual AC audits pass.
 
-Record donor status, relaxed-model residuals and voltage-recovery residuals
-separately. Before launch, freeze the donor eligibility rule and tolerances
-for each fixture, including forced shedding; historical qualifications are
-not blanket approval. A loose relaxation or an AC-infeasible recovered
-voltage is not by itself a reason to discard a usable guess. A missing,
-nonfinite or unmappable primal cannot seed IPOPT. Keep that case in the
-table with donor effort charged and seeded AC marked **not run**.
+**Donor eligibility.** Try any complete, finite primal in the public result
+units from a finalized donor worker, if forest recovery returns a candidate
+that can be mapped and verified at the IPOPT handoff. Record donor status,
+SOCP audit residuals, and recovered AC residuals separately. A loose
+relaxation, a failed SOCP audit, or an
+AC-infeasible recovered point does not disqualify a usable seed, including
+on forced shedding. The final AC acceptance checks are unchanged. If only
+an internal scaled iterate is available, or the public primal is missing,
+incomplete, nonfinite, unrecoverable, or unmappable, report **no usable seed**.
+Charge the donor effort and mark seeded AC **not run**; do not substitute the
+ordinary start.
 
 **Work and controls.** Use one serial worker at a time, one numerical thread,
-and fresh processes. Run one donor and at most one seeded AC solve per case.
-Reuse an ordinary step 5 result only if its fixture, actual **ordinary** start, builder,
-stack, effective options, acceptance checks, timing boundaries and process
-warmup policy match. Label reused times as between-session observations.
-In particular, do not compare a first solve to the nominal probe's warmed
-three-run median: propose one fresh ordinary solve for that case. If the
-seven other archived controls qualify, this is **up to 17 new solves** (eight
-donors, at most eight seeded AC, one ordinary AC). Identify any additional controls
-needed in the run proposal before launch; do not silently expand the matrix.
+and fresh processes. Run one fresh ordinary AC control, one donor, and at
+most one seeded AC solve per fixture, for **up to 24 new solves** (eight
+ordinary AC, eight SOCP, and at most eight seeded AC). Run the ordinary
+control even when no seed is usable. Both AC arms use the same timing
+boundaries and first-solve process policy, with no benchmark warmup. Use
+step 5 to identify the inputs and ordinary start recipes; keep its results
+as historical context, not as timing controls or donor solutions.
 
 Reuse the existing audited serial supervisor, 3,600 s / 16 GiB whole-worker
 limits and stop/resume path. Keep the donor and each AC outcome independently
-on disk; resume from a completed donor without recomputing it. Rehearse the
-prepared multistep start mapping and a missing-donor outcome without solving.
+on disk; resume from a completed donor without recomputing it. Without
+solving, rehearse the prepared multistep start mapping, a usable donor that
+fails its SOCP audit, and a donor with no usable primal.
 In the same solver-free rehearsal, admit a pair that differs only in its
 verified starts; reject a changed bound, a changed IPOPT option, and a seeded
 arm that receives the ordinary start instead of its distinct donor start.
@@ -780,8 +792,8 @@ install only the selected start. The ordinary arm pays for its causal start;
 the seeded arm must not install that start and then overwrite it. Keep
 imports, benchmark instrumentation and independent reporting-only checks
 outside both clocks; report their costs separately where measured. Retain native
-solver time, IPOPT iterations when available, and peak RSS. A missing archived
-iteration count stays missing. A timeout is not a time-to-solution.
+solver time, IPOPT iterations when available, and peak RSS. A timeout is not
+a time-to-solution.
 
 Report objective including shedding, independently reconstructed operating
 cost, ENS and curtailment where applicable, and battery energy differences.
