@@ -218,7 +218,8 @@ def command_for(root, directory, unit, repeats):
              directory.name, ",".join(map(str, repeats))], environment_for(source))
 
 
-def execute(root, digest, *, resume, worker_command=command_for, verify=None, after=None, **supervisor):
+def execute(root, digest, *, resume, worker_command=command_for, verify=None, after=None,
+            read_status=status, **supervisor):
     if verify is None:
         from .study_binding import verify_context
 
@@ -228,7 +229,7 @@ def execute(root, digest, *, resume, worker_command=command_for, verify=None, af
     def validate(bound):
         verify_authority(root, digest)
         verify(root, bound)
-        for attempt in status(root)["attempts"]:
+        for attempt in read_status(root)["attempts"]:
             if not attempt.get("cleanup_failed"):
                 continue
             if not resume:
@@ -245,7 +246,7 @@ def execute(root, digest, *, resume, worker_command=command_for, verify=None, af
     def command(root, directory, unit):
         if worker_command is command_for and run.read_rss(os.getpid()) is None:
             raise ValueError("Required host RSS monitoring is unavailable")
-        completed = status(root)["groups"][unit["id"]]["repetitions"]
+        completed = read_status(root)["groups"][unit["id"]]["repetitions"]
         return worker_command(root, directory, unit, [i for i in unit["repetitions"] if i not in completed])
 
     just_ended = None

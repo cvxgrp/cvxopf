@@ -19,10 +19,15 @@ def timing(a, b, margins):
 
 
 def comparison(root, baseline, other, margins):
-    pair = dict(dispositions=[x.get("disposition", "pending") for x in (baseline, other)], comparable=False)
-    if pair["dispositions"] != ["accepted", "accepted"]:
-        return pair
+    dispositions = [x.get("disposition", "pending") for x in (baseline, other)]
+    if dispositions != ["accepted", "accepted"]:
+        return dict(dispositions=dispositions, comparable=False)
     reference, variant = [run.check_publication(root / x["path"], "solve") for x in (baseline, other)]
+    return compare_accepted(reference, variant, margins)
+
+
+def compare_accepted(reference, variant, margins):
+    pair = dict(dispositions=["accepted", "accepted"], comparable=False)
     a, b = reference["metrics"], variant["metrics"]
     if any(a[k] != b[k] for k in ("start_sha256", "common_coordinates_sha256", "native_options_sha256")):
         pair["reason"] = "Starts or effective native options differ"

@@ -398,12 +398,16 @@ def reconcile(root, limits):
 
 
 def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rss, after=None,
-            journal_stop=False, project=None):
+            journal_stop=False, project=None, preexisting_stops=None):
     """Run/reconcile under a single supervisor lock; command injection is test-only."""
     with ExitStack() as locks:
         lock = locks.enter_context((root / "supervisor.lock").open("a"))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         prior_stops = stop_requests(root) if resume else []
+        if preexisting_stops is not None:
+            # A wrapper may have started validating the resume before it
+            # entered this lock. Stops since that boundary are still live.
+            prior_stops = [path for path in prior_stops if path in preexisting_stops]
         binding = read(root / "binding.json")
         if expected != sha256_path(root / "binding.json"):
             raise ValueError("Execution authorization does not match binding SHA-256")

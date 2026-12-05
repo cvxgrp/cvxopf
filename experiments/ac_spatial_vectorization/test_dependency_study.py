@@ -185,3 +185,51 @@ print(json.dumps(record))
     changed["signature"]["physical_start_sha256"] = "incorrect start"
     with pytest.raises(ValueError, match="Unmatched"):
         window.verify_admissions(records[0], changed)
+
+
+def test_window_worker_rejects_bad_bound_handoff_before_any_optimizer_call(fixture, sources, tmp_path):
+    root, _ = sources
+    script = """
+import sys
+from pathlib import Path
+from unittest.mock import patch
+import cvxpy as cp
+import cyipopt
+from experiments.ac_spatial_vectorization import dependency_6047 as window, dependency_worker
+from experiments.ac_spatial_vectorization import study_binding, run
+
+root, sample = map(Path, sys.argv[1:])
+side = "combined"
+study_binding.check_imports(root, side)
+fixture = window.load_fixture()
+admission = window.admit(fixture, side)
+signature = admission["signature"]
+signature["ordered_sha256"] = "not the bound layout"
+sample.mkdir()
+request = dict(id="hour-6047:combined", fixture="hour-6047", revision=side, ordinal=1)
+run.atomic_immutable_json(sample / "request.json", request)
+bound = dict(environment=dependency_worker.runtime(), settings=study_binding.settings(),
+             fixtures={"hour-6047": admission["inputs"]}, starts={"hour-6047": {side: signature}})
+
+class MockNative:
+    def __init__(self, **kwargs):
+        pass
+    def add_option(self, *args):
+        pass
+    def solve(self, x0):
+        raise AssertionError("The wrong handoff reached optimizer entry")
+
+with patch.object(cyipopt, "Problem", MockNative):
+    publish = dependency_worker.prepare(root, bound, request)
+    try:
+        publish(sample, request, phase=lambda _: None)
+    except (ValueError, cp.error.SolverError) as exc:
+        assert "differ from solver-free admission" in str(exc), exc
+    else:
+        raise AssertionError("Expected a rejected handoff")
+assert not (sample / "completion.json").exists()
+"""
+    subprocess.run(
+        [sys.executable, "-B", "-c", script, str(root), str(tmp_path / "sample")],
+        cwd=run.ROOT, env=original.environment_for(root / "sources/combined/src"), timeout=60, check=True,
+    )

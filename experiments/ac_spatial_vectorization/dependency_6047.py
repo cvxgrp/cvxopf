@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import numpy as np
 
@@ -71,6 +70,10 @@ class WindowFixture:
             raise ValueError("The archived causal start does not map to the production build")
         streaming.assign_start(build, assigned)
         return build
+
+    def verify_hourly_inputs(self, build):
+        if input_digest(_built_hourly_inputs(build)) != self.provenance["hourly_inputs_sha256"]:
+            raise ValueError("Effective hour-6047 demand or renewable availability differs from the archive")
 
 
 def _archived_hourly_inputs(inputs):
@@ -258,16 +261,10 @@ def admit(fixture, side):
 
     if side not in {"baseline", "combined"}:
         raise ValueError(f"Hour 6047 has no {side} arm")
-    def build_for_admission(_):
-        build = fixture.build()
-        if input_digest(_built_hourly_inputs(build)) != fixture.provenance["hourly_inputs_sha256"]:
-            raise ValueError("Effective hour-6047 demand or renewable availability differs from the archive")
-        return build
-
-    with patch.object(study_worker, "build_model", build_for_admission):
-        _, result, _, receipt = study_worker.measure(
-            {}, side, study_binding.settings()["pair_options"], admission=True,
-        )
+    _, result, _, receipt = study_worker.measure(
+        {}, side, study_binding.settings()["pair_options"], admission=True,
+        build_factory=fixture.build, validate_build=fixture.verify_hourly_inputs,
+    )
     if result is not None:
         raise RuntimeError("Hour-6047 admission unexpectedly returned a result")
     if receipt["signature"]["physical_start_sha256"] != input_digest(fixture.assigned_start):

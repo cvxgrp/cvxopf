@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from contextlib import ExitStack
+from functools import partial
 import os
 from pathlib import Path
 import sys
@@ -42,7 +43,8 @@ def experience(fixture, metadata, kwargs):
                 if "options" in kwargs else None)
 
 
-def measure(kwargs, side, options, *, expected=None, admission=False):
+def measure(kwargs, side, options, *, expected=None, admission=False, build_factory=None,
+            validate_build=None, verify_at_entry=False):
     """Observe the real solve handoff; admission replaces the native constructor entirely."""
     if not admission and expected is None:
         raise ValueError("A timed measurement requires a previously admitted handoff")
@@ -92,6 +94,21 @@ def measure(kwargs, side, options, *, expected=None, admission=False):
         state["capture_seconds"] += perf_counter() - before
         return real_transform(build)
 
+    def capture_signature():
+        data, fixed = state["adapter"]
+        attrs, _ = state["attrs"]
+        receipt = state["receipt"]
+        if state["native_dimensions"] != (len(receipt["x0"]), len(receipt["cl"])):
+            raise ValueError("Native dimensions differ from the captured start and bounds")
+        return dict(ordered_sha256=ordered_handoff(receipt, data, fixed, attrs),
+                    physical_start_sha256=e3.input_digest(state["physical_start"]),
+                    native_options={"linear_solver": "mumps", "max_iter": 3000, **receipt["applied_options"]},
+                    adapter_warm_start=state["adapter_warm_start"])
+
+    def require_signature(signature):
+        if any(value != expected[key] for key, value in signature.items()):
+            raise ValueError("IPOPT start, layout, bounds or options differ from solver-free admission")
+
     class Native:
         def __init__(self, **native):
             self.native = native
@@ -117,6 +134,11 @@ def measure(kwargs, side, options, *, expected=None, admission=False):
             state["capture_seconds"] += perf_counter() - before
             if admission:
                 raise AdmissionComplete
+            if verify_at_entry:
+                before = perf_counter()
+                state["signature"] = capture_signature()
+                require_signature(state["signature"])
+                state["capture_seconds"] += perf_counter() - before
             began = perf_counter()
             vector, info = self.problem.solve(x0)
             state["native_wall_seconds"] = perf_counter() - began
@@ -141,10 +163,14 @@ def measure(kwargs, side, options, *, expected=None, admission=False):
                 ac_problem._make_branch_limit_constraints, "thermal", lambda args, out: (out, *args[1:]),
             )))
         started = perf_counter()
-        build = build_model(kwargs)
+        build = build_model(kwargs) if build_factory is None else build_factory()
         state["build"] = build
         if build.automatic_sparse_dispatch:
             raise ValueError("Automatic sparse dispatch was not disabled")
+        if validate_build is not None:
+            before = perf_counter()
+            validate_build(build)
+            state["capture_seconds"] += perf_counter() - before
         try:
             build.solve(**options)
         except AdmissionComplete:
@@ -161,18 +187,12 @@ def measure(kwargs, side, options, *, expected=None, admission=False):
     data, fixed = state["adapter"]
     attrs, attr_map = state["attrs"]
     receipt = state["receipt"]
-    if state["native_dimensions"] != (len(receipt["x0"]), len(receipt["cl"])):
-        raise ValueError("Native dimensions differ from the captured start and bounds")
-    signature = dict(ordered_sha256=ordered_handoff(receipt, data, fixed, attrs),
-                     physical_start_sha256=e3.input_digest(state["physical_start"]),
-                     native_options={"linear_solver": "mumps", "max_iter": 3000, **receipt["applied_options"]},
-                     adapter_warm_start=state["adapter_warm_start"])
+    signature = state.get("signature") or capture_signature()
     if admission:
         labels, ratings, batched = model_labels(build, state["thermal"], side)
         signature.update(comparable(data, state["smooth"], attr_map, labels, ratings, batched, fixed))
     else:
-        if any(value != expected[key] for key, value in signature.items()):
-            raise ValueError("IPOPT start, layout, bounds or options differ from solver-free admission")
+        require_signature(signature)
         signature = expected
     receipt["signature"] = signature
     metrics = {key: state.get(key) for key in ("native_wall_seconds", "native_status", "native_exit", "iterations",
@@ -206,10 +226,14 @@ def check_primal(build, result, kwargs, fixture, tolerances):
     return checked
 
 
-def publish_sample(directory, request, kwargs, fixture, settings, expected, phase):
+def publish_sample(directory, request, kwargs, fixture, settings, expected, phase, *,
+                   build_factory=None, validate_build=None, audit_result=None):
     phase("build_solve_extract")
     options = settings["probe_options"] if fixture == study.PROBE else settings["pair_options"]
-    build, result, metrics, receipt = measure(kwargs, request["id"].split(":")[-1], options, expected=expected)
+    build, result, metrics, receipt = measure(
+        kwargs, request["id"].split(":")[-1], options, expected=expected,
+        build_factory=build_factory, validate_build=validate_build, verify_at_entry=build_factory is not None,
+    )
     phase("audit_and_publish")
     run.atomic_gzip_json(directory / "start.json.gz", serializable(dict(iteration=request["ordinal"], **receipt)))
     run.atomic_gzip_json(directory / "verified-start.json.gz", dict(
@@ -217,7 +241,8 @@ def publish_sample(directory, request, kwargs, fixture, settings, expected, phas
     if metrics["native_status"] != 0:
         run.publish(directory, request, "native_rejection", metrics=metrics)
         return "native_rejection"
-    checked = check_primal(build, result, kwargs, fixture, settings["snapshot_tolerances"])
+    checked = (check_primal(build, result, kwargs, fixture, settings["snapshot_tolerances"])
+               if audit_result is None else audit_result(build, result, metrics["native_status"]))
     if "costs" in checked:
         parts = checked["costs"]
         metrics.update(physical_objective=sum(parts.values()),
@@ -229,14 +254,23 @@ def publish_sample(directory, request, kwargs, fixture, settings, expected, phas
     return outcome
 
 
-def serve(root, directory, repeats, fd):
+def prepare_sample(root, bound, req):
+    fixture, metadata, kwargs = fixture_inputs(req["fixture"], root / "case500.m")
+    if experience(fixture, metadata, kwargs) != bound["fixtures"][fixture]:
+        raise ValueError("Actual worker inputs or preparation differ from the binding")
+    return partial(publish_sample, kwargs=kwargs, fixture=fixture, settings=bound["settings"],
+                   expected=bound["starts"][fixture][req["revision"]])
+
+
+def serve(root, directory, repeats, fd, *, check=study.check_binding,
+          read_status=study.status, prepare=prepare_sample):
     from .study_binding import verify_worker
 
     watch_supervisor(fd)
     bound = run.read(root / "binding.json")
     digest = run.sha256_path(root / "binding.json")
     study.verify_authority(root, digest)
-    study.check_binding(bound)
+    check(bound)
     req = run.read(directory / "request.json")
     unit = next(u for u in bound["work"] if u["id"] == req["id"])
     deadline = monotonic() + 5
@@ -247,13 +281,11 @@ def serve(root, directory, repeats, fd):
             or (directory / "supervision.json").exists()):
         raise ValueError("The worker has no matching live reservation")
     expected_reps = [i for i in unit["repetitions"]
-                     if i not in study.status(root)["groups"][unit["id"]]["repetitions"]]
+                     if i not in read_status(root)["groups"][unit["id"]]["repetitions"]]
     if not repeats or repeats != expected_reps:
         raise ValueError("Worker was not given exactly the pending repetitions")
     verify_worker(root, bound, req["revision"])
-    fixture, metadata, kwargs = fixture_inputs(req["fixture"], root / "case500.m")
-    if experience(fixture, metadata, kwargs) != bound["fixtures"][fixture]:
-        raise ValueError("Actual worker inputs or preparation differ from the binding")
+    publish = prepare(root, bound, req)
     schedule = study.schedule_record(directory, req, repeats)
     run.atomic_immutable_json(directory / "schedule.json", schedule)
     for repeat in schedule["repetitions"]:
@@ -265,13 +297,12 @@ def serve(root, directory, repeats, fd):
         def phase(name):
             run.atomic_json(directory / "phase.json", {"phase": name, "repetition": repeat, "utc": run.utc()})
 
-        outcome = publish_sample(work, reservation, kwargs, fixture, bound["settings"],
-                                 bound["starts"][fixture][req["revision"]], phase)
+        outcome = publish(work, reservation, phase=phase)
         if repeat == 0 and outcome != "accepted":
             break
 
 
-def admit(root, side):
+def admissions(root, side):
     """Measure no solve: the pass through the public API stops at a fake IPOPT entry."""
     from .study_binding import check_imports, settings
 
@@ -288,14 +319,14 @@ def admit(root, side):
         _, _, _, receipt = measure(kwargs, side, options["probe_options"] if fixture == study.PROBE
                                    else options["pair_options"], admission=True)
         admitted[fixture] = dict(inputs=experience(fixture, metadata, kwargs), signature=receipt["signature"])
-    print(json.dumps(admitted, allow_nan=False))
+    return admitted
 
 
 if __name__ == "__main__":
     command, root_text, *rest = sys.argv[1:]
     root = Path(root_text).resolve()
     if command == "admit":
-        admit(root, *rest)
+        print(json.dumps(admissions(root, *rest), allow_nan=False))
     elif command == "work":
         directory, repeat_text, fd_text = rest
         if (root.parent != study.run.RESULTS.resolve() or not root.name.startswith(study.PREFIX)
