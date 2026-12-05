@@ -14,7 +14,7 @@ to buses (`Cg`).
 | 2. [Single-period Case118 speed probe](#what-was-observed-single-period-scratch-experiment) | Starting **with batched definitions already in place** (`d60502fb3`), vary the maps and thermal limits in scratch code. Both changes were subsequently implemented in `511ad8df6` (maps) and `ca3167768` (limits). | Stock → combined was 1,752 → 88 ms within CVXOPF (~20×). The ~52× comparison was stock CVXOPF versus pypower8, not the improvement within CVXOPF. |
 | 3. [Historical hour-6047 replay](../experiments/case118_spacetime_pq_replay/HOUR6047_ISOLATED.md) | Apply the newer map/limit changes to a frozen three-hour model. All four arms retain that historical model's **per-branch terminal definitions**. | Control and limits-only passed (70 and 249 IPOPT iterations); maps-only and combined hit 3,000. This is a convergence counterexample, not a timing replication of step 2. |
 | 4. [Eight-case production study](#eight-case-production-study) | Same comparison as step 2 on production snapshots, then baseline vs. combined on step 1's seven **inputs**. Both builders already batch terminal definitions. | All 26 timed solves accepted. Nominal Case118: 1.684 s → 0.089 s (18.9×). Six of the other seven pairs met cost/ENS margins and were 3.72–11.86× faster; large surplus missed the cost margin. |
-| 5. [Dependency comparison on nine production cases](#dependency-comparison-on-nine-production-cases) **(planned)** | Repeat step 4 with CVXPY 1.9.4 / SparseDiffPy 0.10.0. Add the actual three-hour window from step 3 to **both** dependency environments using the **step 4** builders, runner and solve options. | Does upgrading help either assembly, change their relative performance, or change which solves converge on hour 6047? |
+| 5. [Dependency comparison on nine production cases](#dependency-comparison-on-nine-production-cases) **(planned)** | Compare the pinned stack with CVXPY 1.9.4 / SparseDiffPy 0.10.0 using the step 4 runner and solve options, with CI-fixed thermal limits in the limits-only and combined arms. Add the actual three-hour window from step 3 to both stacks. | Does upgrading help either assembly, change their relative performance, or change which solves converge on hour 6047? |
 
 Step 3 supplies the ninth case's inputs and motivation, **not** its production control.
 
@@ -547,19 +547,31 @@ production assembly, and whether the advantage of sparse maps plus rewritten
 limits persists. An end-to-end time cannot identify a Hessian speedup, a change
 in IPOPT iterations, or either package's individual contribution.
 
+**Builder sources.** Use the same four builders on both dependency stacks.
+Baseline (`d60502fb3`) and maps only (`511ad8df6`) are unchanged from
+step 4. Combined uses `6f6758273c1bde06bb3753c646780b843a811123`, which
+includes the CI fix to the batched AC thermal limits. For limits only, use
+the baseline source with just the thermal-limit helper from that same
+CI-fixed commit, retaining the dense maps. Verify and bind the resulting
+source snapshot for each arm. Keep the original step 4 combined and
+limits-only results under their recorded source identities; they are not
+comparison cells for the corrected builders.
+
 | Production workload | Pinned: CVXPY 1.9.3 / SparseDiffPy 0.6.1 | Upgraded: CVXPY 1.9.4 / SparseDiffPy 0.10.0 |
 | --- | --- | --- |
-| Nominal Case118, one period: baseline, maps only, limits only, combined | Reuse the four accepted series from step 4 | Same four arms in the same order, each with one audited warmup and three timed fresh builds |
-| Six 24-hour Tracy cases and the one-period PGLib 500 | Reuse the seven baseline/combined pairs from step 4, including large surplus | Repeat all seven pairs, same fixtures, order and settings |
-| Shard 008, hours `[6047,6050)`, three-hour hard-target primary | **New** production combined and baseline, one solve each | **New** production combined and baseline, one solve each, same order |
+| Nominal Case118, one period: baseline, maps only, limits only, combined | Reuse baseline and maps-only series from step 4. Run limits only and combined with the CI fix, each with one audited warmup and three timed fresh builds | Run all four arms in the original order, each with one audited warmup and three timed fresh builds |
+| Six 24-hour Tracy cases and the one-period PGLib 500 | Reuse the seven baseline runs from step 4. Run the CI-fixed combined arm once per fixture, including large surplus | Run all seven baseline/combined pairs with the same fixtures, counterbalanced order and settings as in step 4 |
+| Shard 008, hours `[6047,6050)`, three-hour hard-target primary | New combined and baseline runs, one solve each | Same builders, one solve each in the same order |
 
-Reuse the original eight pinned cases from their verified receipts, without
-rerunning or amending their archive. Schedule the pinned 6047 pair first;
-on the upgraded stack preserve the original workload order and append 6047.
-That is **30 new timed solves** (2 pinned + 28 upgraded), **4 upgraded warmups**
-and **22 serial worker groups** before interruptions, assuming the warmups pass.
-There is no second historical four-arm replay, recovery ladder, or extra
-profiling solve in this study.
+Admit the 13 unchanged baseline and maps-only timed observations from their
+verified receipts without editing the archive. On the pinned stack, schedule
+the 6047 pair first, then the two nominal Case118 arms, then the seven
+combined runs in the original case order. On the upgraded stack, preserve
+the original workload order and append 6047. That is **43 new timed solves**
+(15 pinned and 28 upgraded), **6 warmups** (2 pinned and 4 upgraded), and
+**31 serial worker groups** (11 pinned and 20 upgraded) before interruptions,
+assuming the warmups pass. There is no recovery ladder or extra profiling
+solve in this study.
 
 **Build the ninth fixture from evidence, not from its hour number.** Use the
 [retained primary and its provenance](../experiments/case118_spacetime_pq_replay/HISTORICAL_PROVENANCE.md):
@@ -574,8 +586,8 @@ against the archived window and preserve the primary's **assigned causal
 start**, including both ends' branch powers and all storage boundaries.
 Neither the converged outcome nor a recovery solution supplies a start.
 
-Build these inputs through the **same production multistep** baseline
-(`d60502fb3`) and combined (`ca3167768`) used in step 4. Use vectorized time
+On both stacks, build these inputs through the **same production multistep**
+baseline (`d60502fb3`) and CI-fixed combined (`6f6758273`). Use vectorized time
 and P/Q assembly, batched branch-terminal definitions, the multistep
 component-first AC preparation and existing quiet paired IPOPT options,
 with automatic sparse dispatch off. Retain the window's physical model;
@@ -633,7 +645,10 @@ under the old environment or editing the old receipts.
 Before timing, demonstrate on separate, solver-free builds that each arm
 uses its intended graph, the original eight fixtures match their recorded
 inputs/starts/options, and all four 6047 cells consume the same physical
-problem and start. Inspect the actual DNLP reduction on **both** stacks;
+problem and start. Verify that the reused baseline and maps-only receipts
+match the bound source, inputs, starts and settings for those cells. Do not
+substitute the original limits-only or combined receipts if a new run is
+missing or rejected. Inspect the actual DNLP reduction on **both** stacks;
 explain any changed native layout or adapter behavior and verify equivalence
 on the common physical/shared coordinates. Do not weaken the check to get
 the new version through preflight. Rehearse admission, report generation
@@ -656,15 +671,18 @@ acceptance, cost, ENS where applicable, trajectory differences, wall time and
 sampled peak RSS; give a speedup only for matched, accepted, economically
 comparable outcomes. Retain all three nominal samples and their median/range;
 the other fixtures have one observation per cell, not timing distributions.
-Identify the execution sessions in the table: old/new timings are
-**between-session observations**. Matching the host, binaries, thread counts
-and clock limits confounding, but does not eliminate run-to-run host variation.
-Do not rerun the original pinned matrix to estimate it.
+Identify the source revision and execution session in the table: the
+retained step 4 runs, the new pinned-stack runs, and the upgraded-stack runs
+are separate cohorts. Cross-stack comparisons, and pinned-stack assembly
+comparisons that pair a retained run with a new one, are **between-session
+observations**. Matching the host, binaries, thread counts and clock limits
+confounding, but does not eliminate run-to-run host variation. Do not rerun
+the unchanged baseline or maps-only arms to estimate it.
 For 6047, lead with **which of the four production solves converge and pass
 the independent audit**. If both arms pass before the dependency upgrade,
-that establishes convergence on this window for the pinned baseline
-(`d60502fb3`) and combined (`ca3167768`) builders. Neither includes the
-subsequent thermal-limit revision. A rejection before the upgrade and a pass
-afterward for the same builder would document a changed outcome on this case,
-not prove a general fix. Historical time-only results remain context only.
+that establishes convergence on this window for the baseline (`d60502fb3`)
+and CI-fixed combined (`6f6758273`) builders on the pinned stack. A rejection
+before the upgrade and a pass afterward for the same builder would document
+a changed outcome on this case, not prove a general fix. Historical time-only
+results remain context only.
 This plan authorizes neither dependency adoption nor a change of AC defaults.
