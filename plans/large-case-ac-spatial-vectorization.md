@@ -1,8 +1,11 @@
 # Large-case AC spatial vectorization
 
-**Status (2026-12-04):** the eight-case production study is complete on the
-pinned dependencies. Next is a proposed nine-case comparison across two
-dependency environments; no new solves are authorized. A **terminal definition** calculates real and reactive
+**Status (2026-12-05):** the eight-case production study and the nine-case
+dependency comparison are complete. A separate PGLib 500 diagnostic found
+that an SOCP-derived start reduced IPOPT iterations on both stacks. The
+[eight-case initialization follow-up](#does-an-socp-start-pay-for-itself-on-the-other-eight-cases)
+is proposed for review only; it does not authorize solves or a default change.
+A **terminal definition** calculates real and reactive
 flow at a branch end. A **thermal limit** constrains the magnitude of that flow
 against its rating. Batching the definitions and rewriting the limits were
 separate changes. The **maps** sum flows at buses (`Rp`) and assign generators
@@ -14,7 +17,9 @@ to buses (`Cg`).
 | 2. [Single-period Case118 speed probe](#what-was-observed-single-period-scratch-experiment) | Starting **with batched definitions already in place** (`d60502fb3`), vary the maps and thermal limits in scratch code. Both changes were subsequently implemented in `511ad8df6` (maps) and `ca3167768` (limits). | Stock → combined was 1,752 → 88 ms within CVXOPF (~20×). The ~52× comparison was stock CVXOPF versus pypower8, not the improvement within CVXOPF. |
 | 3. [Historical hour-6047 replay](../experiments/case118_spacetime_pq_replay/HOUR6047_ISOLATED.md) | Apply the newer map/limit changes to a frozen three-hour model. All four arms retain that historical model's **per-branch terminal definitions**. | Control and limits-only passed (70 and 249 IPOPT iterations); maps-only and combined hit 3,000. This is a convergence counterexample, not a timing replication of step 2. |
 | 4. [Eight-case production study](#eight-case-production-study) | Same comparison as step 2 on production snapshots, then baseline vs. combined on step 1's seven **inputs**. Both builders already batch terminal definitions. | All 26 timed solves accepted. Nominal Case118: 1.684 s → 0.089 s (18.9×). Six of the other seven pairs met cost/ENS margins and were 3.72–11.86× faster; large surplus missed the cost margin. |
-| 5. [Dependency comparison on nine production cases](#dependency-comparison-on-nine-production-cases) **(planned)** | Compare the pinned stack with CVXPY 1.9.4 / SparseDiffPy 0.10.0 using the step 4 runner and solve options, with CI-fixed thermal limits in the limits-only and combined arms. Add the actual three-hour window from step 3 to both stacks. | Does upgrading help either assembly, change their relative performance, or change which solves converge on hour 6047? |
+| 5. [Dependency comparison on nine production cases](#dependency-comparison-on-nine-production-cases) | Compare the pinned stack with CVXPY 1.9.4 / SparseDiffPy 0.10.0, with CI-fixed thermal limits in the limits-only and combined arms. Include the actual three-hour window from step 3. | Both cohorts completed. On the combined PGLib 500 case, the same flat start gave 2.81 s pinned vs. 13.42 s upgraded. A separate replay traced the difference to 194 vs. 1,130 IPOPT iterations. |
+| 6. [PGLib 500 initialization diagnostic](../experiments/ac_spatial_vectorization/PGLIB500_SOCP_START.md) | Keep the combined AC builder and IPOPT settings fixed. Replace the flat primal with one recovered from a shared SOCP solution. | Both stacks took 42 iterations and passed the AC audit. Including the SOCP, wall time fell to 1.03 s pinned and 0.87 s upgraded. |
+| 7. [Initialization follow-up](#does-an-socp-start-pay-for-itself-on-the-other-eight-cases) **(proposed)** | Change only initialization on the upgraded combined builder across the eight remaining cases. | Does the SOCP save total time at comparable AC cost and service? Does it also help when a causal start already exists? |
 
 Step 3 supplies the ninth case's inputs and motivation, **not** its production control.
 
@@ -686,3 +691,118 @@ before the upgrade and a pass afterward for the same builder would document
 a changed outcome on this case, not prove a general fix. Historical time-only
 results remain context only.
 This plan authorizes neither dependency adoption nor a change of AC defaults.
+
+### Does an SOCP start pay for itself on the other eight cases?
+
+**Decision.** Test whether solving the matched SOCP first is worth its cost
+when AC would otherwise use its ordinary input-only start. PGLib 500 motivated
+the question; count it as discovery evidence, not a ninth confirmation or a
+reason to repeat it. The proposed first pass uses only the upgraded stack
+(CVXPY 1.9.4 / SparseDiffPy 0.10.0) and step 5's combined builder
+(`6f6758273`). This is an initialization comparison, not another comparison
+of builders or dependency versions.
+
+| Fixture | Ordinary AC control | What this pair tells us |
+| --- | --- | --- |
+| Nominal Case118, one period | Fresh build with the stock start and the nominal probe's effective IPOPT options | Does paying for a conic solve make an already easy case slower? |
+| Six 24-hour Tracy cases: large surplus, large deficit, surplus-to-deficit, deficit-to-surplus, deficit depletion, forced shedding | Each case's prepared, input-only primary start and its paired AC options | Does initialization help across different operating conditions, storage boundaries and load service? |
+| Annual shard 008, hours `[6047,6050)` | The mapped **causal** primary start from the preceding controller state, with its three-hour hard target | Is SOCP helpful even against an informed start? Report separately from the seven cold-start cases. |
+
+**Make the two arms differ only in the primal start.** Both solve the same
+AC problem through the public build/solve/extract path. The seeded arm first
+solves one CLARABEL relaxation of the **entire AC horizon**, not independent
+hourly relaxations. Match device identities, costs, ratings, hourly P/Q
+demand and availability, initial battery energies, dynamics and per-device
+terminal targets. Preserve the fixed-load vs. sheddable-load distinction.
+Use the stock SOCP for nominal Case118 and the repository's prepared SOCP
+policy for the multistep cases; record its effective settings before launch.
+Do not use a published solution, relax an endpoint, or retune a failed arm.
+
+Recover voltage magnitudes and angles with the existing forest routine; copy
+the donor device primals (including battery P/Q and all energy boundaries,
+nondispatchable P/Q and any load-shed fractions). Recompute AC nodal and
+branch-flow auxiliaries from those voltages and the actual admittances.
+Verify units, bus/device/time order, initial and terminal indexing, and the
+actual IPOPT starting vector after numerical preparation, including fixed and
+transformed coordinates. Transfer no duals or solver cache. At 6047 only the
+guess changes: realized initial state, forecast and hard target stay fixed.
+Never use the accepted AC outcome to construct a start.
+
+**Match the AC problems; verify the starts separately.** Require the same AC
+inputs, objective and constraints, prepared coordinate layout and bounds,
+effective IPOPT options, and acceptance criteria across arms. Compare those
+facts without including the starting vector (`x0`) in the cross-arm check.
+Instead, verify each actual IPOPT start against its own source: the fixture's
+ordinary initializer (the retained causal start at 6047), or the recovered
+SOCP donor mapped to AC coordinates. Keep the step 5 builder comparator
+unchanged: both its start hash and its shared-coordinate digest depend on
+`x0`. Apply its cost and ENS margins only after the new pair check and both
+individual AC audits pass.
+
+Record donor status, relaxed-model residuals and voltage-recovery residuals
+separately. Before launch, freeze the donor eligibility rule and tolerances
+for each fixture, including forced shedding; historical qualifications are
+not blanket approval. A loose relaxation or an AC-infeasible recovered
+voltage is not by itself a reason to discard a usable guess. A missing,
+nonfinite or unmappable primal cannot seed IPOPT. Keep that case in the
+table with donor effort charged and seeded AC marked **not run**.
+
+**Work and controls.** Use one serial worker at a time, one numerical thread,
+and fresh processes. Run one donor and at most one seeded AC solve per case.
+Reuse an ordinary step 5 result only if its fixture, actual **ordinary** start, builder,
+stack, effective options, acceptance checks, timing boundaries and process
+warmup policy match. Label reused times as between-session observations.
+In particular, do not compare a first solve to the nominal probe's warmed
+three-run median: propose one fresh ordinary solve for that case. If the
+seven other archived controls qualify, this is **up to 17 new solves** (eight
+donors, at most eight seeded AC, one ordinary AC). Identify any additional controls
+needed in the run proposal before launch; do not silently expand the matrix.
+
+Reuse the existing audited serial supervisor, 3,600 s / 16 GiB whole-worker
+limits and stop/resume path. Keep the donor and each AC outcome independently
+on disk; resume from a completed donor without recomputing it. Rehearse the
+prepared multistep start mapping and a missing-donor outcome without solving.
+In the same solver-free rehearsal, admit a pair that differs only in its
+verified starts; reject a changed bound, a changed IPOPT option, and a seeded
+arm that receives the ordinary start instead of its distinct donor start.
+Retain rejections, resource stops and spent time. No automatic numerical
+retry, fallback solve, second stack or annual rollout in this first pass.
+
+**Readout and decision rule.** Lead with a row per fixture: did each AC arm
+pass the *same* native, physical and cost-accounting checks, and how much
+wall time did it take to produce that result? For each arm, time AC build,
+its own start assignment, solve and extraction. The seeded arm also pays for
+SOCP build, solve, extraction, the **entire voltage-recovery call**, and any
+additional check required to admit the seed to IPOPT. Recovery already audits
+both the relaxed solution and the recovered AC point; count that work once.
+At 6047, build the same hard-target AC problem for both arms, then pack and
+install only the selected start. The ordinary arm pays for its causal start;
+the seeded arm must not install that start and then overwrite it. Keep
+imports, benchmark instrumentation and independent reporting-only checks
+outside both clocks; report their costs separately where measured. Retain native
+solver time, IPOPT iterations when available, and peak RSS. A missing archived
+iteration count stays missing. A timeout is not a time-to-solution.
+
+Report objective including shedding, independently reconstructed operating
+cost, ENS and curtailment where applicable, and battery energy differences.
+Use step 4's cost/ENS margins and timing-regression flag against the **ordinary
+start**. Show the direction and magnitude of changes: a faster but materially
+more expensive local solution is not a like-for-like speedup; a cheaper one
+is a substantive result, not just a timing result. Report easy-case overhead
+and changes on the slowest cases, not just an average. One pair per fixture
+can identify counterexamples, not establish universal benefit or a runtime
+distribution.
+
+Whether the net time savings justify a **cold-start-only** default is an
+owner judgment from the seven per-fixture results: weigh acceptance, operating
+quality, added time on easy cases and time saved on difficult ones. Neither
+a majority vote nor a pooled speedup decides it. The six Tracy scenarios
+span four distinct 24-hour windows: large deficit, deficit depletion and
+forced shedding all use `[1165,1189)`. Report all three as variants of that
+window, not as independent observations of how often initialization helps.
+If gains are confined to difficult cases, consider an opt-in
+or conditional policy instead. In either design an explicit or causal start
+takes precedence, and an unusable donor would fall back to the existing
+initializer; that fallback is a future policy, not a success in this study.
+Hour 6047 informs the separate causal-start question. Implementation, numerical
+execution and any production default change require separate approval.
