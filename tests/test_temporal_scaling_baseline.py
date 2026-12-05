@@ -64,8 +64,8 @@ FULL_SCHEMA_DIGESTS = {
 }
 
 FULL_SOURCE_DIGESTS = {
-    # Sparse P/Q gathers reduce object counts without changing scalar equations.
-    "ac": "9f150ecd86487de6427921816c3191f32d0dd489a0763f328b9b23d6316a42cb",
+    # Sparse P/Q gathers and batched thermal limits change the source graph.
+    "ac": "47a22914ea98a68a572e2290f610a18dfd799d77046330ac259a3a9862355f28",
     "lossy_dc": ("f1eaeb6880471a7cee874d3eba50524d00c1895c5a309686237701847560d87e"),
     "singlenode_dc": (
         "bcdc9b99da36a6e165875ddf11ba91bd3ab0a304ffb3e4edaaabcf0db842e846"

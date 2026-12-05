@@ -519,7 +519,7 @@ def ac_injections(
     ext_to_int: dict,
     *,
     nb: int | None = None,
-    incidence: np.ndarray | None = None,
+    incidence: np.ndarray | cp.Constant | None = None,
 ) -> tuple:
     """
     Build coordinated real/reactive generator injections for an AC network.
