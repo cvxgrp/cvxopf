@@ -262,9 +262,10 @@ def test_x0_interception_characterizes_reduction_without_calling_ipopt():
     assert run.x0_verified
     assert not run.solver_executed
     assert run.intercepted_before_ipopt
-    assert len(run.solver_x0) == 930
+    # Numeric inverse ratings no longer create fixed DNLP variables.
+    assert len(run.solver_x0) == 750
     assert run.model_x0_count == 745
-    assert run.auxiliary_x0_count == 185
+    assert run.auxiliary_x0_count == 5
     assert sum(
         item["stop"] - item["start"]
         for item in run.solver_x0_layout

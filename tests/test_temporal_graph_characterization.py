@@ -21,7 +21,7 @@ from cvxopf.testcases import case9
 
 
 SOURCE_GRAPH_DIGESTS = {
-    "ac": "4bfa73afbd3775bf7456e912858de675a9f9cb728af8d0c32ba362cd69d44041",
+    "ac": "cdf9001a550fe88096fc0e33d550f5df363e147d53527c70c79461b412f397a0",
     "lossy_dc": "0f35650806830f468c1719afec5f3051331bb7a44820cc70b2a9e8b8044ee497",
     "singlenode_dc": (
         "7db1ad0a263a5b049221db2ffcccf1201d49e3677fcc2f86fee0d951e1894f27"
@@ -58,9 +58,9 @@ def _frames(T: int) -> tuple[pd.DataFrame, pd.DataFrame]:
 @pytest.mark.parametrize(
     ("formulation", "expected"),
     [
-        # Sparse P/Q gathers combine 54 scalar constraint objects into two
-        # per step; scalar equations and the public schema are unchanged.
-        ("ac", (264, 254, 60, 24, 66)),
+        # Sparse P/Q gathers and thermal blocks reduce the number of
+        # constraint objects without changing the scalar counts.
+        ("ac", (264, 254, 60, 24, 34)),
         ("lossy_dc", (24, 18, 30, 4, 8)),
         ("singlenode_dc", (6, 2, 12, 2, 6)),
     ],

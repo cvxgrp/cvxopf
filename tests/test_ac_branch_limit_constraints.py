@@ -273,6 +273,37 @@ class TestBranchLimitStructure:
             (-0.75 / 2.0) ** 2 + (0.25 / 2.0) ** 2 - 1.0
         )
 
+    @pytest.mark.parametrize("vectorized", [False, True])
+    def test_normalization_precedes_squaring_for_extreme_ratings(self, vectorized):
+        ratings = np.array([1e-170, 0.0, 2.5, 1e155])
+        rows = np.array([0, 2, 3])
+        # Nonzero flows at the unrated row should not enter either end's block.
+        factor = np.array([[2.0, -0.5], [40.0, 50.0], [-0.3, 0.7], [0.5, 2.0]])
+        if not vectorized:
+            factor = factor[:, 0]
+        rated = ratings[:, None] if vectorized else ratings
+        ratios = (factor, np.zeros_like(factor), factor / 4, -factor / 2)
+        flow_scale = np.where(rated > 0, rated, 1.0)
+        flows = [cp.Variable(factor.shape, value=flow_scale * ratio) for ratio in ratios]
+        constraints = _make_branch_limit_constraints(
+            _BranchTerminalFlow(*flows), rows, ratings, base_mva=1.0,
+        )
+        assert len(constraints) == 2
+        slacks = []
+        for constraint, p, q in zip(constraints, ratios[::2], ratios[1::2], strict=True):
+            assert constraint.is_dcp()
+            expected = p[rows] ** 2 + q[rows] ** 2 - 1
+            np.testing.assert_allclose(constraint.expr.value, expected, atol=1e-14, rtol=0)
+            slacks.append(-expected.ravel(order="F"))
+        with sparse_dispatch_policy(False):
+            problem = cp.Problem(cp.Minimize(0), constraints)
+            chain, _ = _build_nlp_chain(problem, cp.IPOPT, {})
+            data, _ = chain.apply(problem)
+            oracle = Oracles(data["problem"], verbose=False, use_hessian=False)
+            np.testing.assert_allclose(
+                oracle.constraints(data["x0"]), np.concatenate(slacks), atol=1e-14, rtol=0,
+            )
+
     def test_native_jacobian_and_weighted_hessian_use_branch_end_time_identity(self):
         rows = np.array([0, 2, 3, 5])
         ratings = np.array([125., 0., 95., 335., 0., 175.])

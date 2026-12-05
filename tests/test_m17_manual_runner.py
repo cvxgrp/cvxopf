@@ -452,7 +452,9 @@ def test_frozen_outer_and_first_ac_window_pass_full_audit_contract():
     realized = runner._executed_interval_record(scenario, attempt)
     assert realized.generation_cost > 0.0
     assert realized.storage_cycling_cost >= 0.0
-    assert realized.renewable_curtailment_mwh >= 0.0
+    # At zero curtailment, availability minus the accepted dispatch can
+    # be slightly negative at solver precision. Check the raw report.
+    assert realized.renewable_curtailment_mwh >= -1e-8
     assert realized.active_loss_mwh >= 0.0
     assert realized.active_loss_crosscheck_mw_abs <= 1e-6
     assert realized.state_transition_residual_mwh_abs <= 1e-4

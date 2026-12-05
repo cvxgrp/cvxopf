@@ -233,11 +233,34 @@ def _make_branch_limit_constraints(
             f"reciprocal for {details}, inverse_rating_pu={float(reciprocals[i])!r}."
         )
 
-    # Time is the last axis; broadcast each rating over its own branch row.
-    scale = cp.Constant(reciprocals[:, None] if flow.p_from.ndim == 2 else reciprocals)
+    # Apply one inverse rating to each squared flow and one to their sum.
+    # Moving both factors inside the squares or outside the sum changed
+    # IPOPT convergence on the fixed-HVDC and cost-coordinate fixtures.
+    # For extreme ratings, normalize first so even a half- or double-rated
+    # flow is not squared near the floating-point underflow/overflow limits.
+    limits = np.finfo(float)
+    extreme = (ratings_pu < 2 * np.sqrt(limits.tiny)) | (
+        ratings_pu > np.sqrt(limits.max) / 2
+    )
+
+    def row_scale(values):
+        # Broadcast over time, not over branch rows.
+        return cp.Constant(values[:, None] if flow.p_from.ndim == 2 else values)
+
+    before_square = None
+    if np.any(extreme):
+        before_square = row_scale(np.where(extreme, reciprocals, 1.0))
+        reciprocals = np.where(extreme, 1.0, reciprocals)
+    scale = row_scale(reciprocals)
+
+    def scaled_square(power):
+        selected = power[rows]
+        if before_square is not None:
+            selected = cp.multiply(before_square, selected)
+        return cp.multiply(scale, cp.square(selected))
+
     return [
-        cp.square(cp.multiply(scale, p[rows])) + cp.square(cp.multiply(scale, q[rows]))
-        <= 1.0
+        cp.multiply(scale, scaled_square(p) + scaled_square(q)) <= 1.0
         for p, q in ((flow.p_from, flow.q_from), (flow.p_to, flow.q_to))
     ]
 
