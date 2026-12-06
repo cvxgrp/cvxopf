@@ -48,6 +48,12 @@ Some integration tests use locally stored study data that is not distributed
 with the repository. They skip when those files are unavailable. If the files
 are present but invalid or incomplete, the tests fail.
 
+The [Linux CI workflow](../.github/workflows/ci.yml) installs and verifies
+generic `amd64` builds of IPOPT, MUMPS, BLAS, and LAPACK. This works around
+an IPOPT convergence failure in the zero-loss HVDC test with optimized
+`amd64v3` builds. It does not change local installation requirements or fix
+convergence on that stack.
+
 Check for common Python errors with Ruff:
 
 ```bash

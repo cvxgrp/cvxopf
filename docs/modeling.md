@@ -488,6 +488,13 @@ not affect DC formulations. Variable layouts, initializations, network physics,
 branch-terminal constraints, and result schemas stay the same. Neither setting
 guarantees convergence of the nonconvex AC solve.
 
+AC builds also group the flow equations and apparent-power limits at both
+ends of branches into arrays. Sparse matrices sum the sparse P/Q entries and
+map generator output to buses without changing the AC equations, limits, or
+result format. A [benchmark isolating terminal-flow equation batching](../experiments/ac_spatial_vectorization/REPORT.md)
+found that model construction and derivative setup were faster in all seven cases.
+End-to-end time fell in six cases, but the large-surplus case took longer.
+
 ### Objective units and time discretization
 
 `delta` is the interval duration in hours. cvxopf treats generator, storage
