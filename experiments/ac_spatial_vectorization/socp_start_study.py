@@ -137,31 +137,34 @@ def command_for(root, directory, unit):
     return worker_command(root, run.read(root / "binding.json"), "work", root, directory.name)
 
 
+def recover_cleanup(root, *, resume):
+    for attempt in run.status(root)["attempts"]:
+        if attempt.get("cleanup_failed"):
+            if not resume:
+                raise ValueError("Prior worker cleanup was not verified")
+            # run.execute holds the exclusive lock the worker inherited.
+            directory = root / attempt["path"]
+            run.atomic_immutable_json(directory / "cleanup-recovery.json", dict(
+                utc=run.utc(), evidence="inherited_lifetime_lock_reacquired",
+                supervision_sha256=run.sha256_path(directory / "supervision.json"),
+            ))
+
+
 def execute(root, digest, *, resume, command=command_for, verify=verify_execution, **supervisor):
     def validate(bound):
         study.verify_authority(root, digest)
         verify(root, bound)
         if command is command_for and run.read_rss(os.getpid()) is None:
             raise ValueError("Required host RSS monitoring is unavailable")
-        for attempt in run.status(root)["attempts"]:
-            if attempt.get("cleanup_failed"):
-                if not resume:
-                    raise ValueError("Prior worker cleanup was not verified")
-                # run.execute holds the exclusive lock the worker inherited.
-                directory = root / attempt["path"]
-                run.atomic_immutable_json(directory / "cleanup-recovery.json", dict(
-                    utc=run.utc(), evidence="inherited_lifetime_lock_reacquired",
-                    supervision_sha256=run.sha256_path(directory / "supervision.json"),
-                ))
+        recover_cleanup(root, resume=resume)
 
     return run.execute(root, digest, resume=resume, command_for=command, validate=validate,
                        journal_stop=True, project=project, **supervisor)
 
 
-def report(root):
-    state = status(root)
+def comparison_rows(root, state, cases):
     rows = []
-    for case in CASES:
+    for case in cases:
         row = dict(fixture=case, control_start="causal" if case == WINDOW else "input_only")
         receipts = {}
         for phase, key in zip(PHASES, ("ordinary", "donor", "seeded"), strict=True):
@@ -197,7 +200,12 @@ def report(root):
                 pair["ordinary_over_seeded"] = ordinary / seeded_total
             row["pair"] = pair
         rows.append(row)
-    return {**state, "comparison": rows}
+    return rows
+
+
+def report(root):
+    state = status(root)
+    return {**state, "comparison": comparison_rows(root, state, CASES)}
 
 
 def main():

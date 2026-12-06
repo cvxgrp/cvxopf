@@ -311,6 +311,14 @@ def stop_trigger(directory):
     return receipt, sha256_path(path)
 
 
+def reservation_limit(limits, spent):
+    """The whole-worker limit, clipped only for studies with a batch budget."""
+    wall = limits["wall_seconds"]
+    if "batch_worker_seconds" in limits:
+        wall = max(0., min(wall, limits["batch_worker_seconds"] - spent))
+    return wall
+
+
 def status(root, *, inherited=None):
     """Project immutable receipts; progress.json is only a convenience copy."""
     binding = read(root / "binding.json")
@@ -318,6 +326,9 @@ def status(root, *, inherited=None):
     work = {u["id"]: u for u in binding["work"]}
     previous, previous_terminal = predecessor_status(root, binding) if inherited is None else inherited
     attempts, terminal = list(previous), dict(previous_terminal)
+    limits = binding["settings"]["limits"]
+    budgeted = "batch_worker_seconds" in limits
+    spent = sum(a.get("worker_seconds", 0.) for a in attempts)
     for directory in directories(root):
         request_path = directory / "request.json"
         if not request_path.exists():
@@ -325,10 +336,18 @@ def status(root, *, inherited=None):
         req = read(request_path)
         unit = work[req["id"]]
         ordinal = len(attempts) + 1
-        if (req != {**unit, "binding_sha256": binding_sha, "ordinal": ordinal} or
+        expected = {**unit, "binding_sha256": binding_sha, "ordinal": ordinal}
+        if budgeted:
+            allowance = reservation_limit(limits, spent)
+            if allowance <= 0 or (attempts and "worker_seconds" not in attempts[-1]):
+                raise ValueError(f"Attempt was reserved without available batch budget: {directory}")
+            expected["reserved_wall_seconds"] = allowance
+        if (req != expected or
                 directory.name != f"attempt-{ordinal:06d}" or unit["id"] in terminal):
             raise ValueError(f"Attempt identity differs from the binding: {directory}")
         attempt = dict(**unit, ordinal=ordinal, path=str(directory.relative_to(root)), disposition="pending")
+        if budgeted:
+            attempt["reserved_wall_seconds"] = allowance
         supervision = directory / "supervision.json"
         trigger = stop_trigger(directory)
         if trigger is not None:
@@ -361,6 +380,9 @@ def status(root, *, inherited=None):
                                                else "worker_failure")
             if unit["phase"] in {"solve", "seeded"}:
                 attempt["native_log"] = native_log(directory / "worker.log")
+            if budgeted and allowance < limits["wall_seconds"] and sup["disposition"] == "wall_limit":
+                attempt.update(disposition="budget_exhausted", supervisor_disposition="wall_limit")
+            spent += sup["worker_seconds"] if budgeted else sup.get("worker_seconds", 0.)
         else:
             if trigger is not None:
                 attempt["cleanup_pending"] = True
@@ -380,7 +402,7 @@ def status(root, *, inherited=None):
     return dict(binding_sha256=binding_sha, attempts=attempts, terminal=terminal,
                 pending=[u for u in work.values() if u["id"] not in terminal],
                 accepted_solves=sum(a["disposition"] == "accepted" for a in terminal.values()),
-                worker_seconds=sum(a.get("worker_seconds", 0.) for a in attempts),
+                worker_seconds=spent,
                 unknown_effort_attempts=sum(a.get("unknown_effort", False) for a in attempts),
                 limits=binding["settings"]["limits"])
 
@@ -390,12 +412,16 @@ def reconcile(root, limits):
     for directory in directories(root):
         path = directory / "supervision.json"
         if not path.exists():
+            budgeted = "batch_worker_seconds" in limits
+            allowance = (read(directory / "request.json")["reserved_wall_seconds"]
+                         if budgeted else limits["wall_seconds"])
             # No final resource/exit receipt: retain partial evidence but do not
             # credit a worker-only result. Charge the ceiling as an estimate.
             report = dict(
                 disposition="interrupted_supervisor", returncode=None, samples=0, peak_rss_mib=None,
-                worker_seconds=limits["wall_seconds"], unknown_effort=True,
-                accounting="charged_attempt_ceiling_not_measured", ended_utc=utc(),
+                worker_seconds=allowance, unknown_effort=True,
+                accounting=("charged_reservation_not_measured" if budgeted else
+                            "charged_attempt_ceiling_not_measured"), ended_utc=utc(),
             )
             if (trigger := stop_trigger(directory)) is not None:
                 # The inherited lifetime lock excludes a still-running child.
@@ -403,9 +429,10 @@ def reconcile(root, limits):
                 record, digest = trigger
                 report.update(disposition=record["disposition"], samples=record["samples"],
                               peak_rss_mib=record["peak_rss_mib"], stop_trigger_sha256=digest,
-                              worker_seconds=max(limits["wall_seconds"], record["elapsed_before_cleanup"]),
-                              accounting="charged_ceiling_or_pre_cleanup_elapsed_not_measured_total",
                               cleanup_recovery="lifetime_lock_reacquired_no_exit_status")
+                if not budgeted:
+                    report.update(worker_seconds=max(allowance, record["elapsed_before_cleanup"]),
+                                  accounting="charged_ceiling_or_pre_cleanup_elapsed_not_measured_total")
             atomic_immutable_json(path, report)
 
 
@@ -453,6 +480,10 @@ def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rs
                     outcome = (progress.get("completion_outcome", "complete")
                                if not progress["pending"] else "operator_stop")
                     break
+                allowance = reservation_limit(limits, progress["worker_seconds"])
+                if allowance <= 0:
+                    outcome = "budget_exhausted"
+                    break
                 unit = progress["pending"][0]
                 ordinal = len(progress["attempts"]) + 1
                 directory = root / "attempts" / f"attempt-{ordinal:06d}"
@@ -462,11 +493,12 @@ def execute(root, expected, *, resume, command_for, validate, rss_reader=read_rs
                     outcome = "prelaunch_failure"
                     diagnostic = dict(error=f"{type(exc).__name__}: {exc}", pending_unit=unit["id"])
                     break
-                directory = reserve(root, ordinal, dict(
-                    **unit, ordinal=ordinal, binding_sha256=expected,
-                ))
+                request = dict(**unit, ordinal=ordinal, binding_sha256=expected)
+                if "batch_worker_seconds" in limits:
+                    request["reserved_wall_seconds"] = allowance
+                directory = reserve(root, ordinal, request)
                 options = {"journal_stop": True} if journal_stop else {}
-                sup = supervise(command, directory, root, limits, env, lock.fileno(),
+                sup = supervise(command, directory, root, dict(limits, wall_seconds=allowance), env, lock.fileno(),
                                 rss_reader=rss_reader, **options)
                 if after is not None:
                     after(directory)
