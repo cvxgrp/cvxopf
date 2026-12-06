@@ -22,6 +22,8 @@ from __future__ import annotations
 from cvxopf._cost_coordinates import CostCoordinateTerm, ObjectiveCostContribution
 
 import warnings
+from contextlib import AbstractContextManager
+from copy import deepcopy
 from dataclasses import dataclass, field
 from numbers import Real
 from typing import Any, Callable, Literal
@@ -55,7 +57,6 @@ from cvxopf._cvxpy_dispatch import sparse_dispatch_policy, with_build_dispatch_p
 from cvxopf._numerical_preparation import (
     ExactBoxBinding, NumericalPreparation, PreparationEvidence, validate_preparation,
 )
-
 
 TemporalAssembly = Literal["stepwise", "vectorized"]
 CanonicalizationBackend = Literal["CPP", "SCIPY", "DNLP_IPOPT"]
@@ -296,6 +297,9 @@ class OPFBuild:
     _objective_cost_contributions: tuple[ObjectiveCostContribution, ...] = field(default=(), repr=False)
     _objective_cost_expression: cp.Expression | None = field(default=None, repr=False)
     _preparation_evidence: PreparationEvidence | None = field(default=None, init=False, repr=False)
+    _initialize_ac: Callable[[OPFBuild, dict[str, Any]], AbstractContextManager[None]] | None = field(
+        default=None, init=False, repr=False, compare=False,
+    )
 
     @property
     def preparation_evidence(self) -> PreparationEvidence | None:
@@ -326,7 +330,9 @@ class OPFBuild:
             solver=cp.IPOPT, nlp=True (default)
 
         Any keyword argument accepted by cp.Problem.solve() can be passed
-        to override these defaults.
+        to override these defaults. With SOCP initialization the additional
+        donor solve uses CLARABEL; these keywords apply only to the AC solve.
+        If no usable donor start is available, raises SolverError before IPOPT.
 
         Notes
         -----
@@ -339,6 +345,14 @@ class OPFBuild:
         build.solve()                  # uses formulation defaults
         build.solve(verbose=True)      # show solver output
         """
+        if self._initialize_ac is None:
+            self._solve(kwargs)
+            return
+        with self._initialize_ac(self, kwargs):
+            kwargs["warm_start"] = False
+            self._solve(kwargs)
+
+    def _solve(self, kwargs: dict[str, Any]) -> None:
         if self.numerical_preparation.enabled:
             from cvxopf._convex_preparation import solve_prepared_convex
             from cvxopf._ac_preparation import solve_prepared_ac
@@ -380,6 +394,35 @@ def _finalize_temporal_assembly(
 ) -> OPFBuild:
     """Bind the selected temporal representation to build provenance."""
     build.temporal_assembly = temporal_assembly
+    return build
+
+
+def _build_formulation(
+    builders: dict[str, Callable[..., OPFBuild]],
+    formulation: str,
+    options: OPFOptions,
+    assembly: TemporalAssembly,
+    ac_initialization: Literal["default", "socp"],
+    **inputs: Any,
+) -> OPFBuild:
+    """Dispatch the physical build and retain a donor recipe only when requested."""
+    if not isinstance(ac_initialization, str) or ac_initialization not in ("default", "socp"):
+        raise ValueError("ac_initialization must be 'default' or 'socp'")
+    if ac_initialization == "default":
+        return _finalize_temporal_assembly(builders[formulation](options=options, **inputs), assembly)
+    if formulation != "ac":
+        raise ValueError("SOCP initialization is supported only for standalone AC builds")
+    if options.sparsity_tol != 0:
+        raise ValueError("SOCP initialization requires sparsity_tol=0")
+    if inputs.get("coupling_constraints"):
+        raise ValueError("SOCP initialization does not support caller-supplied coupling_constraints")
+
+    from cvxopf._socp_initialization import SOCPInitializer
+
+    # The donor must not see later changes to the caller's arrays or devices.
+    frozen_inputs = deepcopy(inputs)
+    build = _finalize_temporal_assembly(builders["ac"](options=options, **deepcopy(frozen_inputs)), assembly)
+    build._initialize_ac = SOCPInitializer(build, builders["socp"], options, frozen_inputs).seed
     return build
 
 
@@ -546,6 +589,7 @@ def build_opf(
     generators: list[DispatchableGenerator] | None = None,
     loads: list[Load] | None = None,
     automatic_sparse_dispatch: bool = False,
+    ac_initialization: Literal["default", "socp"] = "default",
 ) -> OPFBuild:
     """
     Build a single time-step OPF problem.
@@ -576,6 +620,9 @@ def build_opf(
             not used in DC optimization.
     options : OPFOptions, optional
         Formulation and solver options. Defaults to OPFOptions().
+    ac_initialization : {"default", "socp"}, optional
+        For AC, "socp" solves a matched SOCP to seed IPOPT on each call to
+        build.solve(). The default retains ordinary AC initialization.
     automatic_sparse_dispatch : bool, optional
         AC only. Default False temporarily sets CVXPY's density dispatch
         threshold to zero for construction and solving. True uses the caller's
@@ -632,19 +679,10 @@ def build_opf(
     normalized_case = (
         _case_with_generators(case, generators) if generators is not None else case
     )
-    return _finalize_temporal_assembly(
-        builders[formulation](
-            normalized_case,
-            options,
-            storage,
-            delta,
-            nondispatchable,
-            hvdc=hvdc,
-            lossy_storage=lossy_storage,
-            generators=generators,
-            loads=loads,
-        ),
-        "stepwise",
+    return _build_formulation(
+        builders, formulation, options, "stepwise", ac_initialization, case=normalized_case,
+        storage=storage, delta=delta, nondispatchable=nondispatchable,
+        hvdc=hvdc, lossy_storage=lossy_storage, generators=generators, loads=loads,
     )
 
 
@@ -672,6 +710,7 @@ def build_opf_multistep(
     df_load_q: pd.DataFrame | None = None,
     temporal_assembly: TemporalAssembly = "vectorized",
     automatic_sparse_dispatch: bool = False,
+    ac_initialization: Literal["default", "socp"] = "default",
 ) -> OPFBuild:
     """
     Build a T-step OPF problem as a single cp.Problem.
@@ -725,6 +764,9 @@ def build_opf_multistep(
         Additional constraints linking variables across time steps (e.g.,
         battery SoC dynamics). Appended to the problem without modification.
         Default: empty list.
+    ac_initialization : {"default", "socp"}, optional
+        For AC, "socp" solves a matched SOCP to seed IPOPT on each call to
+        build.solve(). Requires no caller-supplied coupling constraints.
     storage : list[StorageUnitIdeal] | None, optional
         List of energy storage units. If None, no storage is modelled.
         Each unit is a StorageUnitIdeal dataclass instance. Storage SoC
@@ -938,29 +980,13 @@ def build_opf_multistep(
         if temporal_assembly == "vectorized"
         else {}
     )
-    return _finalize_temporal_assembly(
-        selected_builders[formulation](
-            normalized_case,
-            df_P,
-            df_Q,
-            T,
-            options,
-            coupling_constraints,
-            storage,
-            delta,
-            nondispatchable,
-            df_nd,
-            hvdc=hvdc,
-            lossy_storage=lossy_storage,
-            df_hvdc_min=df_hvdc_min,
-            df_hvdc_max=df_hvdc_max,
-            generators=generators,
-            loads=loads,
-            load_inputs=load_inputs,
-            load_participates_when_empty=explicit_load_mode,
-            **vectorized_inputs,
-        ),
-        temporal_assembly,
+    return _build_formulation(
+        selected_builders, formulation, options, temporal_assembly, ac_initialization, case=normalized_case,
+        df_P=df_P, df_Q=df_Q, T=T, coupling_constraints=coupling_constraints,
+        storage=storage, delta=delta, nondispatchable=nondispatchable, df_nd=df_nd,
+        hvdc=hvdc, lossy_storage=lossy_storage, df_hvdc_min=df_hvdc_min, df_hvdc_max=df_hvdc_max,
+        generators=generators, loads=loads, load_inputs=load_inputs,
+        load_participates_when_empty=explicit_load_mode, **vectorized_inputs,
     )
 
 
