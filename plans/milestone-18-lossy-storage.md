@@ -337,16 +337,13 @@ decision, 2026-10-21). `p_ch >= 0`, `p_dis >= 0`, and net injection
 set with `S = apparent_power_rating`: AC/SOCP `b^2 + b_q^2 <= S^2`, DC
 `|b| <= S`. SoC bounds `0 <= soc <= capacity` are unchanged.
 
-The 2026-12-02 time-dependent-capacity extension adds optional
-`apparent_power_rating_series` and `capacity_series` to both storage models.
-These are two independent controls: maximum net power rating per time step
-and maximum allowed SoC (MWh) per time step. Each supplies one finite
-nonnegative value per interval; `capacity_series[t]` directly bounds the
-reported SoC at step `t`. Initial SoC uses the static capacity; terminal
-targets use the final maximum SoC.
-Capacity changes add no energy loss or reset to the recurrence. Static
-fallbacks, split-power semantics, efficiencies and regularization stay as
-specified here. See [modeling guidance](../docs/modeling.md#time-dependent-battery-capacity).
+Both storage models accept a scalar or a schedule directly in
+`apparent_power_rating` and `capacity`. The former limits net power and the
+latter bounds post-step stored energy in MWh. Each scheduled limit supplies
+one finite nonnegative value per interval. The first capacity bounds initial
+SoC and the last bounds a terminal target. The energy recurrence, efficiencies,
+and throughput regularization apply across capacity changes. See the
+[modeling guidance](../docs/modeling.md#time-dependent-battery-capacity).
 
 No charge/discharge mode constraint is imposed: the integer mode constraint
 is dropped, not relaxed. Simultaneous operation is excluded only by the

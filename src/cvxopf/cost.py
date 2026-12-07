@@ -114,6 +114,11 @@ def _pwl_cost_expr(x: np.ndarray, f: np.ndarray, Pg_MW) -> cp.Expression:
     cost : cp.Expression
         Scalar CVXPY expression for this generator's PWL cost.
     """
+    return _pwl_segments_expr(_pwl_segments(x, f), Pg_MW)
+
+
+def _pwl_segments(x: np.ndarray, f: np.ndarray) -> np.ndarray:
+    """Return the left endpoint (MW, cost) and slope of each supporting line."""
     x = np.asarray(x, dtype=float)
     f = np.asarray(f, dtype=float)
 
@@ -133,15 +138,40 @@ def _pwl_cost_expr(x: np.ndarray, f: np.ndarray, Pg_MW) -> cp.Expression:
         x, f = _lower_convex_hull(x, f)
         m = np.diff(f) / np.diff(x)
 
-    # Each affine piece anchored at its left breakpoint, extended over the
-    # whole domain: f[i] + m[i] * (Pg - x[i]). Their pointwise maximum is the
-    # convex curve. A single segment (2 breakpoints, or a hull that collapsed
-    # to one line) is affine on its own -- cp.maximum needs >= 2 args, so
-    # return the lone piece directly.
-    pieces = [f[i] + m[i] * (Pg_MW - x[i]) for i in range(len(m))]
+    return np.column_stack((x[:-1], f[:-1], m))
+
+
+def _pwl_segments_expr(segments: np.ndarray, power_mw) -> cp.Expression:
+    """Evaluate the supporting lines for one curve or a batch of equal-size curves."""
+    pieces = [cost + cp.multiply(slope, power_mw - mw) for mw, cost, slope in segments]
     if len(pieces) == 1:
         return pieces[0]
     return cp.maximum(*pieces)
+
+
+def pwl_series_cost_expr(
+    curves: tuple[np.ndarray, ...], power_mw, *, step: int | None = None,
+) -> cp.Expression:
+    """Evaluate one generator's scheduled PWL rate at a step or across the horizon."""
+    if step is not None:
+        mw, cost = curves[step].T
+        return _pwl_cost_expr(mw, cost, power_mw)
+
+    # Batch intervals with the same number of supporting lines. This keeps the
+    # CVXPY graph vectorized even when the knot locations and counts vary.
+    segments = [_pwl_segments(*curve.T) for curve in curves]
+    by_count: dict[int, list[int]] = {}
+    for t, lines in enumerate(segments):
+        by_count.setdefault(len(lines), []).append(t)
+    rates = []
+    order = []
+    for times in by_count.values():
+        batch = np.stack([segments[t] for t in times], axis=-1)
+        if len(times) == len(curves):
+            return _pwl_segments_expr(batch, power_mw)
+        rates.append(_pwl_segments_expr(batch, power_mw[times]))
+        order.extend(times)
+    return cp.hstack(rates)[np.argsort(order)]
 
 
 def poly_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:

@@ -1,6 +1,6 @@
 """Time-dependent battery limits through the shared component bindings."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 import warnings
 
 import cvxpy as cp
@@ -18,7 +18,7 @@ from cvxopf.testcases import case9
 
 
 FORMULATIONS = ("ac", "socp", "lossy_dc", "singlenode_dc")
-FIELDS = ("apparent_power_rating_series", "capacity_series")
+FIELDS = ("apparent_power_rating", "capacity")
 
 
 def _unit(kind, **fields):
@@ -35,9 +35,7 @@ def _build(kind, formulation, assembly, units, *, T=3, prepared=False):
     case = case9()
     generators = gen_from_matpower(case["gen"], case["gencost"])
     for generator in generators:
-        generator.cost_coeffs = (0., 10.)
-        if assembly != "single":
-            generator.linear_cost_series = (10., 20., 50.)[:T]
+        generator.cost_coeffs = (0., 10. if assembly == "single" else (10., 20., 50.)[:T])
     policy = NumericalPreparation(
         exact_fixed_boxes=prepared,
         normalize_device_limits=prepared and formulation in ("ac", "socp"),
@@ -67,7 +65,7 @@ def _solve(build):
 
 @pytest.mark.parametrize("kind", ("ideal", "lossy"))
 @pytest.mark.parametrize("field", FIELDS)
-@pytest.mark.parametrize("bad", [1., (), (1.,), (1., 2., 3., 4.),
+@pytest.mark.parametrize("bad", [True, None, (), (1.,), (1., 2., 3., 4.),
                                    ((1.,), (2.,), (3.,)), (1., np.nan, 2.),
                                    (1., np.inf, 2.), (True, False, True),
                                    ("1", "2", "3"), (1j, 2j, 3j), (1., -1., 2.)])
@@ -94,7 +92,7 @@ def test_single_step_requires_one_element(kind, field):
 def test_dispatch_obeys_power_and_energy_trajectories(
     kind, formulation, assembly, prepared, rating, capacity, expected,
 ):
-    unit = _unit(kind, apparent_power_rating_series=rating, capacity_series=capacity)
+    unit = _unit(kind, apparent_power_rating=rating, capacity=capacity)
     build = _build(kind, formulation, assembly, [unit], prepared=prepared)
     assert build.expressions["generator_cost"].is_convex()
     cycling = build.expressions["storage_cost" if kind == "ideal" else "ls_cost"]
@@ -125,7 +123,7 @@ def test_dispatch_obeys_power_and_energy_trajectories(
         prefix = "storage" if kind == "ideal" else "lossy_storage"
         for channel in ("capability", "energy", "transition"):
             assert audit["residuals"][f"{prefix}_{channel}"]["passed"]
-        # Values inside the static limits must still fail the scheduled limits.
+        # A forged result must fail the scheduled limit in the affected interval.
         for key, channel in ((power_key, "capability"), (soc_key, "energy")):
             wrong = dict(result)
             if kind == "lossy" and key == power_key:
@@ -140,8 +138,9 @@ def test_dispatch_obeys_power_and_energy_trajectories(
 @pytest.mark.parametrize("kind", ("ideal", "lossy"))
 @pytest.mark.parametrize("formulation", FORMULATIONS)
 @pytest.mark.parametrize("assembly", ("single", "stepwise", "vectorized"))
-def test_t1_capacity_limits_the_post_step_state(kind, formulation, assembly):
-    unit = _unit(kind, initial_soc=1., apparent_power_rating_series=(2.,), capacity_series=(0.,))
+def test_t1_schedule_bounds_both_energy_boundaries(kind, formulation, assembly):
+    unit = _unit(kind, initial_soc=1.,
+                 apparent_power_rating=(2.,), capacity=(1.,))
     build = _build(kind, formulation, assembly, [unit], T=1, prepared=True)
     _solve(build)
     result = extract_results(build)
@@ -151,11 +150,21 @@ def test_t1_capacity_limits_the_post_step_state(kind, formulation, assembly):
     np.testing.assert_allclose(result[soc_key], 0., atol=1e-5)
 
 
+@pytest.mark.parametrize("kind", ("ideal", "lossy"))
+@pytest.mark.parametrize("formulation", FORMULATIONS)
+@pytest.mark.parametrize("assembly", ("single", "stepwise", "vectorized"))
+def test_initial_soc_must_fit_first_capacity_entry(kind, formulation, assembly):
+    T = 1 if assembly == "single" else 3
+    unit = _unit(kind, initial_soc=1.5, capacity=(1., 2., 3.)[:T])
+    with pytest.raises(ValueError, match="initial_soc.*capacity.*first step"):
+        _build(kind, formulation, assembly, [unit], T=T)
+
+
 @pytest.mark.parametrize("formulation", FORMULATIONS)
 @pytest.mark.parametrize("assembly", ("stepwise", "vectorized"))
 def test_lossy_dynamics_with_scheduled_limits(formulation, assembly):
     unit = replace(
-        _unit("lossy", apparent_power_rating_series=(8., 0., 8.), capacity_series=(2., 2., 0.)),
+        _unit("lossy", apparent_power_rating=(8., 0., 8.), capacity=(2., 2., 0.)),
         charge_efficiency=.8, discharge_efficiency=.9, self_discharge_per_month=.01,
     )
     build = _build("lossy", formulation, assembly, [unit], prepared=True)
@@ -175,10 +184,10 @@ def test_lossy_dynamics_with_scheduled_limits(formulation, assembly):
 @pytest.mark.parametrize("kind", ("ideal", "lossy"))
 @pytest.mark.parametrize("assembly", ("stepwise", "vectorized"))
 @pytest.mark.parametrize("field,series,expected", [
-    ("capacity_series", (2., 2., 0.), [-4., 0., 4.]),
-    ("apparent_power_rating_series", (3., 0., 8.), [-3., 0., 3.]),
+    ("capacity", (2., 2., 0.), [-4., 0., 4.]),
+    ("apparent_power_rating", (3., 0., 8.), [-3., 0., 3.]),
 ])
-def test_selective_override_retains_other_static_limit(kind, assembly, field, series, expected):
+def test_one_scheduled_limit_preserves_other_scalar_limit(kind, assembly, field, series, expected):
     build = _build(kind, "singlenode_dc", assembly, [_unit(kind, **{field: series})])
     _solve(build)
     result = extract_results(build)
@@ -218,7 +227,7 @@ def test_zero_rating_normalization_and_device_dcp(kind, vectorized, use_soc, rat
 def test_mixed_fleet_static_fallback_and_input_snapshot(kind, assembly):
     T = 1 if assembly == "single" else 3
     rating, capacity = np.arange(T, dtype=float), np.arange(T, dtype=float)
-    dynamic = _unit(kind, apparent_power_rating_series=rating, capacity_series=capacity)
+    dynamic = _unit(kind, apparent_power_rating=rating, capacity=capacity)
     fixed = _unit(kind, apparent_power_rating=7., capacity=9., device_id="fixed")
     build = _build(kind, "singlenode_dc", assembly, [dynamic, fixed], T=T)
     prefix = "storage" if kind == "ideal" else "ls"
@@ -227,7 +236,7 @@ def test_mixed_fleet_static_fallback_and_input_snapshot(kind, assembly):
         expected = np.column_stack([source.copy(), np.full(T, getattr(fixed, field))])
         source[:] = 999.
         np.testing.assert_array_equal(build.data[f"{prefix}_{field}_series"], expected)
-        assert build.data[f"{prefix}_{field}"][0] == getattr(dynamic, field)
+        np.testing.assert_array_equal(build.data[f"{prefix}_{field}"], expected[0])
     _solve(build)
     result = extract_results(build)
     power = np.asarray(result["b" if kind == "ideal" else "ls_b"]).reshape(T, 2)
@@ -238,19 +247,26 @@ def test_mixed_fleet_static_fallback_and_input_snapshot(kind, assembly):
 
 
 @pytest.mark.parametrize("kind", ("ideal", "lossy"))
-def test_terminal_target_uses_final_capacity(kind):
-    unit = _unit(kind, capacity=1., capacity_series=(2., 3., 4.),
+@pytest.mark.parametrize("formulation", FORMULATIONS)
+@pytest.mark.parametrize("assembly", ("stepwise", "vectorized"))
+def test_boundary_conditions_use_first_and_last_capacity_entries(kind, formulation, assembly):
+    unit = _unit(kind, initial_soc=2., capacity=(2., 3., 4.),
                  terminal_soc=4., terminal_constraint="equality")
-    _build(kind, "singlenode_dc", "vectorized", [unit])
-    with pytest.raises(ValueError, match="terminal_soc.*final capacity_series"):
-        _build(kind, "singlenode_dc", "vectorized", [replace(unit, terminal_soc=5.)])
+    build = _build(kind, formulation, assembly, [unit])
+    _solve(build)
+    result = extract_results(build)
+    assert result["status"] in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE)
+    np.testing.assert_allclose(result["soc" if kind == "ideal" else "ls_soc"][-1], 4., atol=1e-5)
+    with pytest.raises(ValueError, match="terminal_soc.*capacity at the final step"):
+        _build(kind, formulation, assembly, [replace(unit, terminal_soc=5.)])
 
 
 @pytest.mark.parametrize("kind", ("ideal", "lossy"))
 @pytest.mark.parametrize("assembly", ("stepwise", "vectorized"))
 def test_capacity_reduction_does_not_remove_stored_energy(kind, assembly):
-    unit = _unit(kind, initial_soc=1., capacity_series=(0.,), apparent_power_rating_series=(0.,))
-    build = _build(kind, "singlenode_dc", assembly, [unit], T=1)
+    unit = _unit(kind, initial_soc=1., capacity=(1., 0.),
+                 apparent_power_rating=(0., 0.))
+    build = _build(kind, "singlenode_dc", assembly, [unit], T=2)
     build.solve()
     assert build.prob.status == cp.INFEASIBLE
 
@@ -266,11 +282,10 @@ def test_hierarchy_rejects_storage_series_before_solving(field):
 
 
 @pytest.mark.parametrize("field", FIELDS)
-def test_static_input_fingerprints_omit_only_absent_series(field):
+def test_storage_input_fingerprint_records_each_interval(field):
     from experiments.case118_annual_hierarchy.streaming_runner import _fingerprint_value
     unit = _unit("ideal")
-    static = {key: value for key, value in asdict(unit).items() if key not in FIELDS}
-    assert _fingerprint_value(unit) == _fingerprint_value(static)
+    static = _fingerprint_value(unit)
+    assert static[field] == 10.
     setattr(unit, field, (1., 2.))
-    assert _fingerprint_value(unit)[field] == [1., 2.]
-    assert _fingerprint_value(unit) != _fingerprint_value(static)
+    assert _fingerprint_value(unit) == dict(static, **{field: [1., 2.]})

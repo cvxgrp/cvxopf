@@ -21,6 +21,7 @@ def make_singlenode_case(
     P_load_MW: float,
     generators: list[DispatchableGenerator],
     baseMVA: float = 100.0,
+    *, step: int | None = None,
 ) -> dict:
     """
     Build a minimal MATPOWER-format case dict for single-node dispatch.
@@ -33,6 +34,9 @@ def make_singlenode_case(
         Dispatchable generators connected to the single bus (external ID 1).
     baseMVA : float, default 100.0
         System base MVA.
+    step : int, optional
+        Zero-based interval to export when a bound, coefficient or PWL curve is scheduled.
+        Pass the original generators to a multistep build for the full schedules.
 
     Returns
     -------
@@ -73,8 +77,8 @@ def make_singlenode_case(
     bus[0, VMAX] = 1.1
     bus[0, VMIN] = 0.9
 
-    gen = generator_matpower_gen(generators, baseMVA)
-    gencost = generator_gencost(generators)
+    gen = generator_matpower_gen(generators, baseMVA, step=step)
+    gencost = generator_gencost(generators, step=step)
 
     # Empty branch table
     branch = np.zeros((0, 13))

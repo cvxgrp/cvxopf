@@ -1,10 +1,11 @@
 # Time-varying generator prices
 
-**Status:** implemented. The 2026-11-30 owner request supersedes the original
-affine-only, fixed-capacity scope below: optional series now replace c0/c1/c2
-and all four P/Q bounds. See [modeling guidance](../docs/modeling.md#time-dependent-coefficients-and-capacity)
-for the current API and limitations. Static behavior and archived input hashes
-are preserved. The full dev + notebook suite, Ruff and configured mypy passed.
+**Status:** implemented. The current API accepts a scalar or a schedule in
+each P/Q limit and each polynomial coefficient in `cost_coeffs`. Piecewise-linear
+`cost_points` accepts one curve or one per interval, with independent knots.
+The plan below records the original proposal.
+See the [modeling guidance](../docs/modeling.md#time-dependent-costs-and-capacity)
+for the current API and limitations.
 
 ## Purpose
 

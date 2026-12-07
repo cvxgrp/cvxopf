@@ -1292,9 +1292,9 @@ def _storage_vectorized_variable_specs(
     rating, rating_temporal = _bound_source(prepared, "storage_apparent_power_rating")
     capacity, capacity_temporal = _bound_source(prepared, "storage_capacity")
     if capacity_temporal == "interval":
-        # The initial boundary retains its static capacity; interval t limits
-        # the post-step boundary t+1, as in the explicit device constraints.
-        capacity = np.vstack([_array(prepared, "storage_capacity"), capacity])
+        # The first entry bounds initial SoC as well as the first post-step
+        # state; the remaining entries bound their corresponding time steps.
+        capacity = np.vstack([capacity[0], capacity])
         capacity_temporal = "boundary"
     power_attributes = _leaf_bounds(
         -rating,

@@ -968,7 +968,7 @@ def build_opf_multistep(
         df_hvdc_max = None
 
     normalized_case = (
-        _case_with_generators(case, generators) if generators is not None else case
+        _case_with_generators(case, generators, horizon_steps=T) if generators is not None else case
     )
     selected_builders = (
         _get_vectorized_multistep_builders()

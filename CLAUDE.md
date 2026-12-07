@@ -429,22 +429,25 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `bus` | int | required | External (MATPOWER) bus ID |
-| `apparent_power_rating` | float | required | S_max (MVA); AC/SOCP: circle constraint; DC: real power bound |
-| `capacity` | float | required | Energy capacity Q (MWh) |
-| `initial_soc` | float | required | Initial state of charge (MWh); 0 ≤ initial_soc ≤ capacity |
+| `apparent_power_rating` | float or sequence | required | Maximum power rating, constant or one value per interval. MVA in AC/SOCP, MW in DC. |
+| `capacity` | float or sequence | required | Maximum stored energy (MWh), constant or one value per interval. |
+| `initial_soc` | float | required | Initial stored energy (MWh), between zero and the first interval’s capacity. |
 | `aging_weight` | float | 1e-2 | L1 cycling penalty weight λ (objective units/MWh); 0.0 = zero-cost storage |
 | `device_id` | str or None | None | Stable cross-build identity when supplied. Omitted IDs receive collision-safe build-local positional labels and are marked non-explicit in metadata. |
-| `apparent_power_rating_series` | tuple or None | None | Maximum power rating per time step, independently of maximum SoC. MVA in AC/SOCP; MW in DC. Exactly T finite nonnegative values (one for single-step). |
-| `capacity_series` | tuple or None | None | Maximum allowed SoC (MWh) per time step: results["soc"][t] ≤ capacity_series[t]. Independent of maximum power. The initial boundary retains the static capacity. Same length and validation as the power-rating series. |
 
 `delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
 
-Both series are also supported by `StorageUnitLossy`. Builds copy them and
-publish effective time-major arrays as `storage_apparent_power_rating_series`
-and `storage_capacity_series` (or `ls_` prefixes). Static fields remain
-fallbacks. Terminal targets must fit the final effective capacity. Hierarchical
-control rejects storage series until window slicing is supported.
+Both storage models accept a positive scalar or exactly T nonnegative finite
+values for each limit. Initial SoC must fit the first capacity and terminal
+targets the last. Builds copy schedules and publish effective time-major arrays
+as `storage_apparent_power_rating_series` and `storage_capacity_series`
+(or `ls_` prefixes). The one-dimensional fields record the first interval.
+Generator P/Q bounds and each polynomial coefficient also accept a scalar or
+a schedule in their existing field. A piecewise-linear generator's `cost_points`
+accepts one curve or one curve per interval, with any number of knots from
+two upward in each curve. Hierarchical control requires time-independent
+device parameters until window slicing is supported.
 
 ### `StorageUnitLossy` fields
 

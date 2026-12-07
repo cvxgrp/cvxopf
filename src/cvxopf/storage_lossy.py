@@ -56,13 +56,14 @@ class StorageUnitLossy:
     ----------
     bus : int
         Bus ID in external (MATPOWER) numbering.
-    apparent_power_rating : float
+    apparent_power_rating : float or sequence of float
         Rating S (MVA) on net power b = p_dis - p_ch, as for
         StorageUnitIdeal: AC/SOCP b^2 + b_q^2 <= S^2, DC |b| <= S.
-    capacity : float
-        Energy capacity (MWh). Must be > 0.
+    capacity : float or sequence of float
+        Maximum stored energy (MWh) at each step.
     initial_soc : float
-        Initial state of charge (MWh), 0 <= initial_soc <= capacity.
+        Initial state of charge (MWh), bounded by the first interval's
+        capacity. Must be nonnegative.
     charge_efficiency : float
         Fraction of charging power stored, 0 < eta_ch <= 1.
     discharge_efficiency : float
@@ -80,17 +81,12 @@ class StorageUnitLossy:
     device_id : str | None
         Optional stable device identity. When omitted, the builder publishes
         a build-local positional label such as ``"lossy_storage_0"``.
-    apparent_power_rating_series : tuple or None
-        Maximum net power rating at each time step, with the same semantics
-        as StorageUnitIdeal. Applies to p_dis - p_ch.
-    capacity_series : tuple or None
-        Maximum allowed SoC (MWh) at each time step, independently of the
-        power rating: ``0 <= results["ls_soc"][t] <= capacity_series[t]``
-        for each unit. Same length and fallback rules as StorageUnitIdeal.
+    Power and energy limits accept a scalar or one value per interval, with
+    the same units and boundary rules as StorageUnitIdeal.
     """
     bus:                     int
-    apparent_power_rating:   float
-    capacity:                float
+    apparent_power_rating:   storage.ScalarOrSeries
+    capacity:                storage.ScalarOrSeries
     initial_soc:             float
     charge_efficiency:       float
     discharge_efficiency:    float
@@ -101,17 +97,15 @@ class StorageUnitLossy:
     terminal_cost:           str | None = None
     terminal_weight:         float | None = None
     device_id:               str | None = None
-    apparent_power_rating_series: tuple[float, ...] | None = None
-    capacity_series:          tuple[float, ...] | None = None
 
 
 # ---------------------------------------------------------------------------
 # Validation and prepared data
 # ---------------------------------------------------------------------------
 
-def _validate_lossy_storage(storage_units: list, ext_bus_ids: set) -> None:
+def _validate_lossy_storage(storage_units: list, ext_bus_ids: set, *, horizon_steps: int = 1) -> dict:
     """Validate shared storage fields, then the lossy-only fields."""
-    storage._validate_storage(storage_units, ext_bus_ids)
+    limits = storage._validate_storage(storage_units, ext_bus_ids, horizon_steps=horizon_steps)
     for i, unit in enumerate(storage_units):
         for name in ("charge_efficiency", "discharge_efficiency"):
             value = getattr(unit, name)
@@ -132,6 +126,7 @@ def _validate_lossy_storage(storage_units: list, ext_bus_ids: set) -> None:
                 "throughput regularization penalizes simultaneous charging "
                 f"and discharging, got {unit.aging_weight}"
             )
+    return limits
 
 
 def _device_identity(storage_units: list) -> tuple[np.ndarray, np.ndarray]:
@@ -167,7 +162,7 @@ def _parameter_values(storage_units: list, name: str, like=None) -> np.ndarray:
 def _static_data(storage_units: list) -> dict:
     """Vectorize static lossy-storage fields into numpy arrays."""
     numeric_fields = (
-        "apparent_power_rating", "capacity", "initial_soc",
+        "initial_soc",
         "charge_efficiency", "discharge_efficiency", "self_discharge_per_month",
         "aging_weight", "terminal_soc", "terminal_weight",
     )
@@ -199,7 +194,7 @@ def _prepare_data(
     horizon_steps: int = 1,
 ) -> dict:
     """Validate and prepare formulation-independent lossy-storage data."""
-    _validate_lossy_storage(storage_units, ext_bus_ids)
+    limits = _validate_lossy_storage(storage_units, ext_bus_ids, horizon_steps=horizon_steps)
     device_ids, device_id_is_explicit = _device_identity(storage_units)
     prepared = {
         "n_ls": len(storage_units),
@@ -212,8 +207,8 @@ def _prepare_data(
         "ls_delta": float(delta),
         "ls_retention": _retention(storage_units, delta),
         **_static_data(storage_units),
+        **{f"ls_{key}": value for key, value in limits.items()},
     }
-    storage._prepare_limit_series(storage_units, prepared, horizon_steps, "ls")
     return prepared
 
 
@@ -253,9 +248,9 @@ def operating_constraints(
     (ns, T) time-last.
     """
     if rating is None:
-        rating = _parameter_values(storage_units, "apparent_power_rating", p_ch)
+        rating = storage._operating_limit(storage_units, "apparent_power_rating", p_ch)
     if capacity is None:
-        capacity = _parameter_values(storage_units, "capacity", soc)
+        capacity = storage._operating_limit(storage_units, "capacity", soc)
     net = p_dis - p_ch
     constraints = [
         p_ch >= 0,
