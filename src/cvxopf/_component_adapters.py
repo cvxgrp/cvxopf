@@ -14,6 +14,7 @@ from typing import Literal, Mapping, Sequence, cast
 
 import cvxpy as cp
 import numpy as np
+from scipy.sparse import csr_matrix
 
 from cvxopf import generator, hvdc, load, nondispatchable, storage, storage_lossy
 from cvxopf._component_adapter import (
@@ -593,10 +594,10 @@ LOAD_ADAPTER = ComponentAdapter[Load, LoadInputs | None](
 
 def _generator_prepare(
     units: Sequence[DispatchableGenerator],
-    inputs: None,
+    inputs: bool | None,
     context: PreparationContext,
 ) -> Mapping[str, object]:
-    return generator._prepare_data(
+    data = generator._prepare_data(
         list(units),
         context.base_mva,
         context.nb,
@@ -604,6 +605,18 @@ def _generator_prepare(
         set(context.ext_bus_ids),
         horizon_steps=context.horizon_steps,
     )
+    if inputs:
+        data["_Cg_sparse"] = cp.Constant(csr_matrix(data["Cg"]))
+    return data
+
+
+def _reactive_generator_incidence(
+    prepared: Mapping[str, object], formulation: Formulation,
+) -> np.ndarray | cp.Constant:
+    """Use the private sparse operand for AC, not for SOCP."""
+    if formulation == "ac" and "_Cg_sparse" in prepared:
+        return cast(cp.Constant, prepared["_Cg_sparse"])
+    return _array(prepared, "Cg")
 
 
 def _generator_metadata(
@@ -637,7 +650,7 @@ def _generator_injections(
             variables["Pg"],
             variables["Qg"],
             dict(context.ext_to_int),
-            incidence=_array(prepared, "Cg"),
+            incidence=_reactive_generator_incidence(prepared, context.formulation),
         )
     else:
         p_pu, q_pu, inv_base_mva = generator.dc_injections(
@@ -805,7 +818,8 @@ def _generator_vectorized_assembly(
     if supports_reactive_power(context.formulation):
         p_pu, q_pu, scale = generator.ac_injections(
             list(units), variables["Pg"], variables["Qg"],
-            dict(context.ext_to_int), incidence=_array(prepared, "Cg"),
+            dict(context.ext_to_int),
+            incidence=_reactive_generator_incidence(prepared, context.formulation),
         )
         constraints = tuple(generator.ac_operating_constraints(
             variables["Pg"], variables["Qg"],
@@ -856,7 +870,7 @@ GENERATOR_DC = FormulationAdapter[DispatchableGenerator](
     vectorized_variable_specs=_generator_vectorized_variable_specs,
     vectorized_assembly=_generator_vectorized_assembly,
 )
-GENERATOR_ADAPTER = ComponentAdapter[DispatchableGenerator, None](
+GENERATOR_ADAPTER = ComponentAdapter[DispatchableGenerator, bool | None](
     name="generator",
     prepare=_generator_prepare,
     metadata=_generator_metadata,
@@ -1898,6 +1912,7 @@ def component_requests(
         ComponentRequest(
             GENERATOR_ADAPTER,
             tuple(generators),
+            inputs=formulation == "ac",
             required_capability=FormulationCapability.ACTIVE,
         ),
         ComponentRequest(

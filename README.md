@@ -129,6 +129,10 @@ use another network model. Use `build.solve()` to select the appropriate
 solver and convert the model to solver-ready form, including any configured
 numerical preparation (scaling and equivalent reformulations).
 
+Standalone AC solves use the usual starting point by default. To try a
+[starting point from an SOCP solve](docs/modeling.md#socp-initialization-for-ac),
+set `ac_initialization="socp"`.
+
 Check solver status and physical constraint violations when evaluating results.
 The [formulation examples](docs/modeling.md#formulation-examples) explain the
 returned quantities and demonstrate SOCP auditing and voltage recovery.

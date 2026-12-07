@@ -28,20 +28,33 @@ jobs:
       - name: Install IPOPT and linear algebra system libraries
         timeout-minutes: 15
         run: |
-          sudo apt-get \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            update
-          sudo apt-get \
-            -o Acquire::Retries=3 \
-            -o Acquire::http::Timeout=30 \
-            -o Acquire::https::Timeout=30 \
-            install -y \
-            coinor-libipopt-dev \
-            liblapack-dev \
-            libblas-dev \
-            gfortran
+          # The zero-loss HVDC test can fail IPOPT restoration with Ubuntu's
+          # amd64v3 numerical libraries. Use the generic builds in CI.
+          apt_config="$RUNNER_TEMP/cvxopf-generic-amd64.conf"
+          printf '%s\n' '#clear APT::Architecture-Variants;' > "$apt_config"
+          apt_options=(
+            -c "$apt_config"
+            -o Acquire::Retries=3
+            -o Acquire::http::Timeout=30
+            -o Acquire::https::Timeout=30
+          )
+          native_packages=(coinor-libipopt3 libmumps-5.8 libblas3 liblapack3)
+
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y --reinstall \
+            "${native_packages[@]}" \
+            coinor-libipopt-dev liblapack-dev libblas-dev gfortran
+
+          for package in "${native_packages[@]}"; do
+            installed=$(dpkg-query -W -f='${Version} ${Architecture} ${Architecture-Variant}' "$package")
+            read -r version architecture variant <<< "$installed"
+            printf '%s %s architecture=%s variant=%s\n' \
+              "$package" "$version" "$architecture" "${variant:-generic}"
+            if [[ "$architecture" != amd64 || ( -n "$variant" && "$variant" != amd64 ) ]]; then
+              echo "::error::$package is not the generic amd64 build"
+              exit 1
+            fi
+          done
 
       - name: Install package and test dependencies
         # Figure regressions use Matplotlib and NetworkX from the notebook extra.

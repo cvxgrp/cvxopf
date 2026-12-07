@@ -1,0 +1,3 @@
+# Apply to a separate copy of the pinned environment with --no-deps.
+cvxpy==1.9.4
+sparsediffpy==0.10.0
