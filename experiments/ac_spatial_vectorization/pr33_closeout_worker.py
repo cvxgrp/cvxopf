@@ -50,21 +50,24 @@ def forbid_native(*args, **kwargs):
     raise AssertionError("Numerical solves are forbidden during closeout admission")
 
 
+def admit_fixture(kwargs, side, options):
+    with patch.object(cyipopt, "Problem", forbid_native), patch.object(clarabel, "DefaultSolver", forbid_native):
+        _, _, _, receipt = sw.measure(
+            kwargs, side, options, admission=True, check_handoff=lambda _: None,
+        )
+    return receipt["signature"]
+
+
 def admit(design, side):
     """Replay ordinary starts, aborting before a native solver object is constructed."""
     verify_runtime(design, side)
     receipts = {}
-    with patch.object(cyipopt, "Problem", forbid_native), patch.object(clarabel, "DefaultSolver", forbid_native):
-        for name in design["eligibility_preflight"][side]:
-            kwargs, expected = fixture(name, side, design)
-            _, _, _, receipt = sw.measure(
-                kwargs, side, design["ipopt_options_for_all_workflows"], admission=True,
-                check_handoff=lambda _: None,
-            )
-            signature = receipt["signature"]
-            if any(signature[key] != value for key, value in expected["native"].items()):
-                raise ValueError(f"Ordinary handoff changed: {side}/{name}")
-            receipts[name] = signature
+    for name in design["eligibility_preflight"][side]:
+        kwargs, expected = fixture(name, side, design)
+        signature = admit_fixture(kwargs, side, design["ipopt_options_for_all_workflows"])
+        if any(signature[key] != value for key, value in expected["native"].items()):
+            raise ValueError(f"Ordinary handoff changed: {side}/{name}")
+        receipts[name] = signature
     return receipts
 
 
@@ -193,16 +196,17 @@ def publish(directory, request, design, layout, phase):
                 **sw.serializable(dict(metrics=metrics, result=result, audit=audit)))
 
 
-def serve(root, directory, fd):
+def serve(root, directory, fd, *, read_design=closeout.archived_protocol, check=closeout.check_binding,
+          status_reader=run.status):
     sw.watch_supervisor(fd)
     bound = run.read(root / "binding.json")
     digest = run.sha256_path(root / "binding.json")
     closeout.verify_authority(root, digest)
-    design = closeout.archived_protocol(root)
-    closeout.check_binding(bound, design)
+    design = read_design(root)
+    check(bound, design)
     binding.verify_harness(bound["harness"])
     req = run.read(directory / "request.json")
-    state = run.status(root)
+    state = status_reader(root)
     unit, attempt = state["pending"][0], state["attempts"][-1]
     deadline = monotonic() + 5.
     while not (directory / "launch.json").exists() and monotonic() < deadline:

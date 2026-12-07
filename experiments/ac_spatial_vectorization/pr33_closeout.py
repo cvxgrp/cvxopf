@@ -48,16 +48,16 @@ def harness(design):
     }}
 
 
-def worker_command(design, side, *args):
+def worker_command(design, side, *args, module=WORKER):
     source = PROTOCOL / "sources" / side / "src"
     return (
-        [design["environment"]["executable"], "-B", "-m", WORKER, *map(str, args)],
+        [design["environment"]["executable"], "-B", "-m", module, *map(str, args)],
         study.environment_for(source),
     )
 
 
-def worker_json(design, side, *args):
-    command, env = worker_command(design, side, *args)
+def worker_json(design, side, *args, module=WORKER):
+    command, env = worker_command(design, side, *args, module=module)
     return json.loads(subprocess.check_output(command, cwd=run.ROOT, env=env, timeout=600))
 
 
@@ -70,8 +70,9 @@ def verify_frozen_inputs(design):
         study_binding.verify_source(PROTOCOL, side, hashes)
 
 
-def check_binding(bound, design):
-    if (bound["schema"] != SCHEMA or bound["protocol_sha256"] != PROTOCOL_SHA256
+def check_binding(bound, design, *, schema=SCHEMA, protocol_sha256=None):
+    digest = PROTOCOL_SHA256 if protocol_sha256 is None else protocol_sha256
+    if (bound["schema"] != schema or bound["protocol_sha256"] != digest
             or bound["work"] != work(design) or bound["settings"] != design["settings"]
             or "predecessor" in bound):
         raise ValueError("Launch binding does not match the approved closeout protocol")
@@ -122,10 +123,10 @@ def verify_execution(root, bound):
     worker_json(design, "combined", "verify-runtime", "combined")
 
 
-def authorize(root, digest, approval):
+def authorize(root, digest, approval, *, verify=verify_execution):
     if digest != run.sha256_path(root / "binding.json") or not approval or not approval.strip():
         raise ValueError("Provide the approved binding digest and owner approval reference")
-    verify_execution(root, run.read(root / "binding.json"))
+    verify(root, run.read(root / "binding.json"))
     run.atomic_immutable_json(root / "authority.json", dict(
         binding_sha256=digest, owner_approval=approval.strip(), utc=run.utc(),
     ))
@@ -158,20 +159,20 @@ def status(root):
     return _status(root, archived_protocol(root))
 
 
-def _status(root, design):
-    check_binding(run.read(root / "binding.json"), design)
-    snapshot = run.status(root)
+def _status(root, design, *, check=check_binding, status_reader=run.status):
+    check(run.read(root / "binding.json"), design)
+    snapshot = status_reader(root)
     path = root / "outcome.json"
     if path.exists():
         snapshot["last_invocation_outcome"] = run.read(path)
     return snapshot
 
 
-def report(root):
+def report(root, *, read_design=archived_protocol, check=check_binding, status_reader=run.status):
     from . import study_report
 
-    design = archived_protocol(root)
-    state = _status(root, design)
+    design = read_design(root)
+    state = _status(root, design, check=check, status_reader=status_reader)
     comparisons = []
     for other in work(design):
         if other["revision"] != "combined":

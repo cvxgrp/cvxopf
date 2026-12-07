@@ -69,3 +69,31 @@ Report the two three-repeat snapshot cases as medians and observed ranges of
 their paired speedups, and the two Tracy windows as individual matched results.
 Keep the SOCP-start comparisons separate: they compare two starts on PR code,
 including donor time, rather than baseline to PR.
+
+## Forced-shedding addendum
+
+This separate two-arm comparison uses the retained E3+ forced-shedding case:
+Tracy hours `[1165, 1189)`, 50% initial and terminal battery charge, and
+the frozen 7.5416905141946184 demand multiplier. The earlier [terminal-flow
+batching result](REPORT.md#accepted-solve-pairs) is context only. The addendum uses
+the two full closeout revisions, ordinary starts, and the same numerical
+stack, timing, RSS limits, and audits. It also checks the historical lower
+bound on unavoidable shedding. There are no helper solves, repeats, or
+SOCP starts.
+
+Use the commands above with
+`launcher=experiments.ac_spatial_vectorization.pr33_forced_shedding` and the
+new ignored addendum directory. Binding runs a solver-free handoff check
+and requires separate approval of the new digest before authorization.
+An interruption stops the run. After cleanup is verified, explicit resume
+keeps the interrupted attempt and its effort on record, without counting it
+as accepted, and advances to the untouched arm. It never repeats a
+reserved arm, and an interrupted pair has no matched speedup.
+
+Report one timing row with build-to-extraction seconds, eligible speedup,
+and sampled worker RSS peaks, baseline → PR. Alongside it, report both AC
+audits and native statuses, plus energy not served (MWh) and operating
+cost excluding the shedding penalty. Use PR minus baseline for signed
+differences: positive unserved energy means the PR served less demand.
+The unchanged cost and load-service margins determine speedup eligibility,
+not the acceptance of either individual arm.
