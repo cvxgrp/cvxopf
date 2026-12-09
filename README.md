@@ -96,10 +96,16 @@ brew install ipopt
 conda install -c conda-forge ipopt
 ```
 
-Then install CVXOPF from the repository:
+Then install the tagged [v0.1.0 release](https://github.com/cvxgrp/cvxopf/releases/tag/v0.1.0):
 
 ```bash
-pip install git+https://github.com/cvxgrp/cvxopf.git
+python -m pip install "git+https://github.com/cvxgrp/cvxopf.git@v0.1.0"
+```
+
+To install the latest code from `main` instead:
+
+```bash
+python -m pip install "git+https://github.com/cvxgrp/cvxopf.git@main"
 ```
 
 For source development, clone the repository and use
