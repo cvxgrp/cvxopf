@@ -17,6 +17,7 @@ then run examples from the repository root. Snippets that use objects such as
 - [Multistep assembly and result layouts](#multi-step-example)
 - [Objective units](#objective-units-and-time-discretization)
 - [Numerical preparation](#opt-in-numerical-preparation-and-ac-objective-assembly)
+- [SOCP initialization for AC](#socp-initialization-for-ac)
 - [Loads and shedding](#loads-and-load-shedding)
 - [Storage and terminal policies](#battery-storage-example)
 - [Lossy batteries](#lossy-batteries)
@@ -487,6 +488,13 @@ not affect DC formulations. Variable layouts, initializations, network physics,
 branch-terminal constraints, and result schemas stay the same. Neither setting
 guarantees convergence of the nonconvex AC solve.
 
+AC builds also group the flow equations and apparent-power limits at both
+ends of branches into arrays. Sparse matrices sum the sparse P/Q entries and
+map generator output to buses without changing the AC equations, limits, or
+result format. A [benchmark isolating terminal-flow equation batching](../experiments/ac_spatial_vectorization/REPORT.md)
+found that model construction and derivative setup were faster in all seven cases.
+End-to-end time fell in six cases, but the large-surplus case took longer.
+
 ### Objective units and time discretization
 
 `delta` is the interval duration in hours. cvxopf treats generator, storage
@@ -554,8 +562,35 @@ hourly assembly timed out, but shorter cases showed no timing advantage. The
 [comparison report](../experiments/ac_objective_assembly/PRODUCTION_REPORT.md)
 gives the measured times, acceptance checks and physical trajectories. See the
 [numerical preparation guide](../plans/numerical-preparation-api.md) for the
-supported combinations and warnings. Preparation remains opt-in, and a call to
-`build.solve()` runs one solve without an automatic retry.
+supported combinations and warnings. Preparation remains opt-in and does not
+retry a failed solve.
+
+### SOCP initialization for AC
+
+```python
+from cvxopf import build_opf
+from cvxopf.testcases import case9
+
+build = build_opf(case9(), ac_initialization="socp")
+build.solve()
+```
+
+With this option, each call to `build.solve()` first solves a matching SOCP
+with CLARABEL, recovers voltages and uses the resulting primal point to start
+IPOPT. The AC equations, objective and returned quantities stay the same.
+The starting point need not be AC feasible, and the extra solve is not
+guaranteed to save time or improve convergence. If no usable point is
+available, `build.solve()` raises `cvxpy.error.SolverError` before running
+IPOPT. It does not retry with the ordinary start.
+
+The option works with standalone single-step and multistep AC, with or without
+numerical preparation. It requires `sparsity_tol=0` and does not support
+caller-added constraints or the hierarchical controller. Rebuild with the new
+inputs if you need to change CVXPY parameters. Select the option at build time
+and call `build.solve()` rather than `build.prob.solve()`. Solver options
+such as `tol` apply to IPOPT; do not combine the SOCP start with IPOPT warm-start
+settings. Omit the option (or set it to `"default"`) to retain the ordinary AC
+start.
 
 <a id="first-class-loads-and-explicit-load-shedding"></a>
 

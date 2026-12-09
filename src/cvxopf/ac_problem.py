@@ -102,28 +102,32 @@ class _BranchTerminalFlow:
 def _terminal_power_expression(
     theta,
     v,
-    i: int,
-    j: int,
-    yii: complex,
-    yij: complex,
+    i: np.ndarray,
+    j: np.ndarray,
+    yii: np.ndarray,
+    yij: np.ndarray,
     *,
     vectorized: bool = False,
 ) -> tuple[cp.Expression, cp.Expression]:
-    """Construct one oriented branch-terminal complex-power expression."""
+    """Batch one terminal orientation over the active branch rows."""
     ti, tj = (theta[i, :], theta[j, :]) if vectorized else (theta[i, 0], theta[j, 0])
     vi, vj = (v[i, :], v[j, :]) if vectorized else (v[i, 0], v[j, 0])
-    cosine = cp.nlp.cos(ti - tj)
-    sine = cp.nlp.sin(ti - tj)
-    self_p = float(yii.real) * cp.square(vi)
-    self_q = -float(yii.imag) * cp.square(vi)
+    if vectorized:
+        yii, yij = yii[:, None], yij[:, None]
+    angle_difference = ti - tj
+    cosine = cp.nlp.cos(angle_difference)
+    sine = cp.nlp.sin(angle_difference)
+    vi_squared = cp.square(vi)
     cross_scale = cp.multiply(vi, vj)
     cross_p = cp.multiply(cross_scale, (
-        float(yij.real) * cosine + float(yij.imag) * sine
+        cp.multiply(yij.real, cosine) + cp.multiply(yij.imag, sine)
     ))
     cross_q = cp.multiply(cross_scale, (
-        float(yij.real) * sine - float(yij.imag) * cosine
+        cp.multiply(yij.real, sine) - cp.multiply(yij.imag, cosine)
     ))
-    return self_p + cross_p, self_q + cross_q
+    p = cp.multiply(yii.real, vi_squared) + cross_p
+    q = cp.multiply(-yii.imag, vi_squared) + cross_q
+    return p, q
 
 
 def _make_branch_terminal_flow(
@@ -140,42 +144,33 @@ def _make_branch_terminal_flow(
         empty = cp.Constant(np.empty(0))
         return _BranchTerminalFlow(empty, empty, empty, empty), []
 
-    p_from_direct = []
-    q_from_direct = []
-    p_to_direct = []
-    q_to_direct = []
-    for e in range(nl):
-        if not admittance.status[e]:
-            zero = cp.Constant(0.0 if horizon_steps is None else np.zeros(horizon_steps))
-            p_from_direct.append(zero)
-            q_from_direct.append(zero)
-            p_to_direct.append(zero)
-            q_to_direct.append(zero)
-            continue
-
-        f = int(admittance.from_bus[e])
-        t = int(admittance.to_bus[e])
+    shape = (nl,) if horizon_steps is None else (nl, horizon_steps)
+    active = np.flatnonzero(admittance.status)
+    if not active.size:
+        zero = cp.Constant(np.zeros(shape))
+        direct = _BranchTerminalFlow(zero, zero, zero, zero)
+    else:
+        f, t = admittance.from_bus[active], admittance.to_bus[active]
         pf, qf = _terminal_power_expression(
-            theta, v, f, t, admittance.yff[e], admittance.yft[e],
+            theta, v, f, t, admittance.yff[active], admittance.yft[active],
             vectorized=horizon_steps is not None,
         )
         pt, qt = _terminal_power_expression(
-            theta, v, t, f, admittance.ytt[e], admittance.ytf[e],
+            theta, v, t, f, admittance.ytt[active], admittance.ytf[active],
             vectorized=horizon_steps is not None,
         )
-        p_from_direct.append(pf)
-        q_from_direct.append(qf)
-        p_to_direct.append(pt)
-        q_to_direct.append(qt)
+        if active.size != nl:
+            # Route offline rows to one constant zero row, without reading their voltages.
+            order = np.full(nl, active.size)
+            order[active] = np.arange(active.size)
 
-    stack = cp.hstack if horizon_steps is None else cp.vstack
-    shape = (nl,) if horizon_steps is None else (nl, horizon_steps)
-    direct = _BranchTerminalFlow(
-        stack(p_from_direct),
-        stack(q_from_direct),
-        stack(p_to_direct),
-        stack(q_to_direct),
-    )
+            def expand(expression: cp.Expression) -> cp.Expression:
+                if horizon_steps is None:
+                    return cp.hstack([expression, 0.0])[order]
+                return cp.vstack([expression, np.zeros((1, horizon_steps))])[order, :]
+
+            pf, qf, pt, qt = (expand(item) for item in (pf, qf, pt, qt))
+        direct = _BranchTerminalFlow(pf, qf, pt, qt)
     lifted = _BranchTerminalFlow(
         cp.Variable(shape, name=f"branch_p_from_pu{suffix}"),
         cp.Variable(shape, name=f"branch_q_from_pu{suffix}"),
@@ -211,35 +206,63 @@ def _make_branch_limit_constraints(
     branch_rate_a_mva: np.ndarray,
     base_mva: float,
 ) -> list[cp.Constraint]:
-    """Apply normalized apparent-power limits at both branch terminals."""
-    constraints = []
-    for e in constrained_branch_indices:
-        rating_mva = float(branch_rate_a_mva[e])
-        with np.errstate(
-            divide="ignore",
-            invalid="ignore",
-            over="ignore",
-            under="ignore",
-        ):
-            rating_pu = float(np.divide(rating_mva, base_mva))
-        if not np.isfinite(rating_pu) or rating_pu <= 0:
+    """Apply one block of normalized apparent-power limits per branch end."""
+    rows = constrained_branch_indices
+    if not rows.size:
+        return []
+    ratings_mva = branch_rate_a_mva[rows]
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore", under="ignore"):
+        ratings_pu = ratings_mva / base_mva
+        reciprocals = 1.0 / ratings_pu
+    valid_rating = np.isfinite(ratings_pu) & (ratings_pu > 0)
+    valid_reciprocal = np.isfinite(reciprocals) & (reciprocals > 0)
+    invalid = np.flatnonzero(~(valid_rating & valid_reciprocal))
+    if invalid.size:
+        i = invalid[0]
+        details = (
+            f"row {int(rows[i])}: rateA={float(ratings_mva[i])!r} MVA, "
+            f"baseMVA={base_mva!r}, rating_pu={float(ratings_pu[i])!r}"
+        )
+        if not valid_rating[i]:
             raise ValueError(
                 "AC branch-limit normalization produced a nonpositive or "
-                f"nonfinite rating for row {int(e)}: "
-                f"rateA={rating_mva!r} MVA, baseMVA={base_mva!r}, "
-                f"rating_pu={rating_pu!r}."
+                f"nonfinite rating for {details}."
             )
-        constraints.extend(
-            [
-                cp.square(flow.p_from[e] / rating_pu)
-                + cp.square(flow.q_from[e] / rating_pu)
-                <= 1.0,
-                cp.square(flow.p_to[e] / rating_pu)
-                + cp.square(flow.q_to[e] / rating_pu)
-                <= 1.0,
-            ]
+        raise ValueError(
+            "AC branch-limit normalization produced a nonpositive or nonfinite "
+            f"reciprocal for {details}, inverse_rating_pu={float(reciprocals[i])!r}."
         )
-    return constraints
+
+    # Apply one inverse rating to each squared flow and one to their sum.
+    # Moving both factors inside the squares or outside the sum changed
+    # IPOPT convergence on the fixed-HVDC and cost-coordinate fixtures.
+    # For extreme ratings, normalize first so even a half- or double-rated
+    # flow is not squared near the floating-point underflow/overflow limits.
+    limits = np.finfo(float)
+    extreme = (ratings_pu < 2 * np.sqrt(limits.tiny)) | (
+        ratings_pu > np.sqrt(limits.max) / 2
+    )
+
+    def row_scale(values):
+        # Broadcast over time, not over branch rows.
+        return cp.Constant(values[:, None] if flow.p_from.ndim == 2 else values)
+
+    before_square = None
+    if np.any(extreme):
+        before_square = row_scale(np.where(extreme, reciprocals, 1.0))
+        reciprocals = np.where(extreme, 1.0, reciprocals)
+    scale = row_scale(reciprocals)
+
+    def scaled_square(power):
+        selected = power[rows]
+        if before_square is not None:
+            selected = cp.multiply(before_square, selected)
+        return cp.multiply(scale, cp.square(selected))
+
+    return [
+        cp.multiply(scale, scaled_square(p) + scaled_square(q)) <= 1.0
+        for p, q in ((flow.p_from, flow.q_from), (flow.p_to, flow.q_to))
+    ]
 
 
 def _make_network_operating_constraints(
@@ -493,7 +516,7 @@ def _build_ac_single(
     constr = _make_step_constraints(
         theta, v, PQ_P, PQ_Q, p, q,
         d["E"], d["Z"],
-        d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["Rp"],
+        d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["_Rp_sparse"],
         step_aggregate.injection.p_pu,
         step_aggregate.injection.q_pu,
         d["ref"],
@@ -653,7 +676,8 @@ def _build_ac_vectorized(
             entry = k if options.sparse_pq else entries[k]
             constraints += [PQ_P[entry, :] == p_flow, PQ_Q[entry, :] == q_flow]
     if options.sparse_pq:
-        constraints += [p == d["Rp"] @ PQ_P, q == d["Rp"] @ PQ_Q]
+        Rp = d["_Rp_sparse"]
+        constraints += [p == Rp @ PQ_P, q == Rp @ PQ_Q]
     else:
         zeros = d["Z"][0] * nb + d["Z"][1]
         if len(zeros):
@@ -844,7 +868,7 @@ def _build_ac_multistep(
         step_constr = _make_step_constraints(
             theta_t, v_t, PQ_P_t, PQ_Q_t, p_t, q_t,
             d["E"], d["Z"],
-            d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["Rp"],
+            d["rows"], d["cols"], d["G_vec"], d["B_vec"], d["_Rp_sparse"],
             step_aggregate.injection.p_pu,
             step_aggregate.injection.q_pu,
             d["ref"],

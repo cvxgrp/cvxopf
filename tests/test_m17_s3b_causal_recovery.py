@@ -406,7 +406,7 @@ def test_real_window_x0_is_intercepted_before_ipopt(steps):
     )
     if steps == 5:
         assert record.model_x0_count == 745
-        assert record.auxiliary_x0_count == 185
+        assert record.auxiliary_x0_count == 5
     assert record.audit.exception.startswith("X0InterceptionComplete:")
     assert not record.audit.accepted_primal
 

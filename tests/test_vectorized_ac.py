@@ -160,10 +160,14 @@ def test_hvdc_time_varying_bounds_and_signed_losses(direction):
                         df_hvdc_max=pd.DataFrame({'link': upper}))
     a, b = solve(step), solve(vector)
     assert a['objective'] == pytest.approx(b['objective'], rel=1e-6)
-    audit(vector, b)
-    np.testing.assert_allclose(b['p_hvdc_out'], -(0.97 if direction < 0 else 1/0.97 if direction > 0 else 1)*b['p_hvdc_in'], atol=1e-5)
-    assert np.all(b['p_hvdc_in'] >= np.asarray(lower)[:, None]-1e-5)
-    assert np.all(b['p_hvdc_in'] <= np.asarray(upper)[:, None]+1e-5)
+    loss_factor = 0.97 if direction < 0 else 1 / 0.97 if direction > 0 else 1
+    for build, result in ((step, a), (vector, b)):
+        audit(build, result)
+        np.testing.assert_allclose(
+            result['p_hvdc_out'], -loss_factor * result['p_hvdc_in'], atol=1e-5,
+        )
+        assert np.all(result['p_hvdc_in'] >= np.asarray(lower)[:, None] - 1e-5)
+        assert np.all(result['p_hvdc_in'] <= np.asarray(upper)[:, None] + 1e-5)
 
 
 def test_static_inputs_voltage_setpoints_and_hierarchy_initialization():
