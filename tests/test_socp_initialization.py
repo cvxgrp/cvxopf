@@ -6,11 +6,12 @@ from typing import get_type_hints
 import cvxpy as cp
 import cyipopt
 import numpy as np
+import pandas as pd
 import pytest
 from cvxpy.reductions.solvers.nlp_solvers.ipopt_nlpif import IPOPT
 
 from cvxopf import (
-    NumericalPreparation, OPFBuild, OPFOptions, StorageUnitLossy,
+    NumericalPreparation, OPFBuild, OPFOptions, SimultaneousOperationError, StorageUnitLossy,
     build_opf, build_opf_multistep, extract_results, recover_socp_voltage,
 )
 from cvxopf._prepared_rollout import physical_snapshot
@@ -150,6 +151,33 @@ def test_no_donor_fails_before_ipopt(monkeypatch):
     assert all(v.value is None for v in build.prob.variables())
 
 
+@pytest.mark.parametrize("failure", ["solve", "extraction"])
+def test_donor_exception_is_wrapped_before_ipopt(monkeypatch, failure):
+    from cvxopf import _socp_initialization as init
+
+    build = build_opf(two_bus(), ac_initialization="socp")
+    error = (cp.error.SolverError("donor solve failed") if failure == "solve"
+             else SimultaneousOperationError("invalid donor storage split", results={}))
+
+    def fake_solve(donor, kwargs):
+        assert donor.formulation == "socp", "IPOPT must not run after a donor failure"
+        assert kwargs["solver"] == cp.CLARABEL
+        if failure == "solve":
+            raise error
+
+    def fail_extract(donor):
+        assert failure == "extraction" and donor.formulation == "socp"
+        raise error
+
+    monkeypatch.setattr(OPFBuild, "_solve", fake_solve)
+    monkeypatch.setattr(init, "extract_results", fail_extract)
+    with pytest.raises(cp.error.SolverError, match=f"failed before IPOPT: {error}") as caught:
+        build.solve()
+    assert caught.value.__cause__ is error
+    assert extract_results(build)["status"] is None
+    assert all(v.value is None for v in build.prob.variables())
+
+
 def test_start_validation_is_atomic(monkeypatch):
     from cvxopf import _socp_initialization as init
 
@@ -165,6 +193,43 @@ def test_start_validation_is_atomic(monkeypatch):
         init._assign_primal(build, result["candidate"], result["ac_audit"])
     for v in build.prob.variables():
         np.testing.assert_array_equal(v.value, original[v.id])
+
+
+@pytest.mark.parametrize(("malformation", "message"), [
+    ("voltage_shape", "incompatible voltage shapes"),
+    ("missing_channel", "no donor values for 'Pg'"),
+    ("voltage_bounds", "outside the bounds of 'v'"),
+    ("wrong_horizon", "wrong horizon for 'Qg'"),
+])
+def test_malformed_multistep_start_leaves_values_unchanged(malformation, message):
+    from cvxopf import _socp_initialization as init
+
+    case = two_bus()
+    build = build_opf_multistep(
+        case, pd.DataFrame([case["bus"][:, 2]] * 2), pd.DataFrame([case["bus"][:, 3]] * 2),
+        T=2, formulation="ac", ac_initialization="socp",
+    )
+    leaves = build.prob.variables()
+    original = [None if v.value is None else v.value.copy() for v in leaves]
+    # A synthetic time-first candidate, with voltages distinct from the AC start.
+    candidate = dict(Vm=np.full((2, 2), 1.02), Va_deg=np.zeros((2, 2)),
+                     Pg=np.full((2, 1), 10.), Qg=np.zeros((2, 1)))
+    network = dict(nodal_power_mva=np.zeros((2, 2), dtype=complex),
+                   branch_from_mva=np.zeros((2, 1), dtype=complex),
+                   branch_to_mva=np.zeros((2, 1), dtype=complex))
+    if malformation == "voltage_shape":
+        candidate["Va_deg"] = candidate["Va_deg"][:1]
+    elif malformation == "missing_channel":
+        del candidate["Pg"]
+    elif malformation == "voltage_bounds":
+        candidate["Vm"][0, 0] = 2.
+    else:
+        candidate["Qg"] = candidate["Qg"][:1]
+
+    with pytest.raises(cp.error.SolverError, match=message):
+        init._assign_primal(build, candidate, network)
+    for variable, value in zip(leaves, original, strict=True):
+        np.testing.assert_array_equal(variable.value, value)
 
 
 @pytest.mark.parametrize("formulation", ["socp", "lossy_dc", "singlenode_dc"])

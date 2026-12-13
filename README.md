@@ -96,10 +96,16 @@ brew install ipopt
 conda install -c conda-forge ipopt
 ```
 
-Then install CVXOPF from the repository:
+Then install the tagged [v0.1.0 release](https://github.com/cvxgrp/cvxopf/releases/tag/v0.1.0):
 
 ```bash
-pip install git+https://github.com/cvxgrp/cvxopf.git
+python -m pip install "git+https://github.com/cvxgrp/cvxopf.git@v0.1.0"
+```
+
+To install the latest code from `main` instead:
+
+```bash
+python -m pip install "git+https://github.com/cvxgrp/cvxopf.git@main"
 ```
 
 For source development, clone the repository and use
@@ -129,13 +135,53 @@ use another network model. Use `build.solve()` to select the appropriate
 solver and convert the model to solver-ready form, including any configured
 numerical preparation (scaling and equivalent reformulations).
 
-Standalone AC solves use the usual starting point by default. To try a
-[starting point from an SOCP solve](docs/modeling.md#socp-initialization-for-ac),
-set `ac_initialization="socp"`.
-
 Check solver status and physical constraint violations when evaluating results.
 The [formulation examples](docs/modeling.md#formulation-examples) explain the
 returned quantities and demonstrate SOCP auditing and voltage recovery.
+
+## Recommended AC setup
+
+**Single-period AC.** Use the stock builder and ordinary initialization.
+Branch batching and sparse network maps are automatic.
+
+```python
+from cvxopf import build_opf
+from cvxopf.testcases import case9
+
+build = build_opf(case9(), formulation="ac")
+build.solve()
+```
+
+**Standalone multistep AC.** For workloads like the tested 24-hour Case 118
+problems, opt into numerical preparation with component-first objective
+assembly. Time vectorization is already the default. This example repeats the
+case demand for 24 hours; replace the two tables with your own hourly demands.
+
+```python
+import pandas as pd
+
+from cvxopf import NumericalPreparation, OPFOptions, build_opf_multistep
+from cvxopf.testcases import case118
+
+case = case118()
+df_P = pd.DataFrame([case["bus"][:, 2]] * 24)  # MW
+df_Q = pd.DataFrame([case["bus"][:, 3]] * 24)  # MVAr
+options = OPFOptions(numerical_preparation=NumericalPreparation(
+    normalize_device_limits=True,
+    exact_fixed_boxes=True,
+    cost_coordinates=True,
+    objective_assembly="component_first",
+))
+build = build_opf_multistep(
+    case, df_P, df_Q, T=24, delta=1.0, formulation="ac", options=options,
+)
+build.solve()
+```
+
+Keep ordinary initialization for both setups. The before/after timing gains
+did not require an SOCP start or PR-specific IPOPT tuning. To try
+`ac_initialization="socp"` as an alternative, see the
+[modeling guide](docs/modeling.md#socp-initialization-for-ac).
 
 ## Multistep storage example
 
