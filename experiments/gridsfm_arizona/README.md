@@ -1,16 +1,100 @@
-# Arizona at 4 p.m.: replaying the GridSFM AC reference in CVXOPF
+# Modeling Arizona's electric grid with CVXOPF
 
-Can CVXOPF represent the single-period AC problem behind Microsoft's published
-Arizona dispatch for July 15, 2024 at 16:00? This experiment converts the
-730-bus case, builds the AC graph, and assigns the published point to it. It
-checks the objective, balances, equipment limits, and every constraint in the
-assembled graph **without optimizing**. The reference is a local solution to
-a public reconstructed network, not an observed utility dispatch.
+We use the 730 buses and 1,356 branches in Microsoft's
+[GridSFM Arizona model](https://huggingface.co/datasets/microsoft/GridSFM_US_power_grid/blob/2d770f48cb79cd8e5eae662a780edcb3ecec6c14/16h/arizona_model.json)
+to study how transmission constraints affect generation and battery
+operation over time. We started by reproducing a published AC optimal
+power flow (OPF) solution for a single hour. Our largest full AC OPF
+study to date covers **an entire week in one optimization**.
 
-For the **independent AC solves** and hourly data investigation, see the
-[lab notebook](LAB_NOTES.md) and [instructions below](#independent-snapshots).
+## A week of AC dispatch in under six minutes
+
+In the [latest run (Week009)](LAB_NOTES.md#2026-12-14--week009-result-accepted),
+CVXOPF scheduled generation and 12 batteries jointly over all 168 hours
+of July 15–21, 2024. Each battery could choose its starting charge and
+had to return to it at the end of the week, accounting for charging,
+discharging and standing losses. There were no daily resets.
+
+| Week009 on Apple silicon | Measured |
+|---|---:|
+| Decision variables | 2,251,884 |
+| Equality and inequality constraints | 3,194,123 |
+| IPOPT iterations | 62 |
+| Time in IPOPT | 342.1 s |
+| Total worker wall time, including setup, archiving and audit | 355.7 s |
+| Peak sampled worker memory (RSS) | 7.68 GiB |
+
+The [previous run](LAB_NOTES.md#2026-12-14--week008-result-accepted) used
+one Phoenix sunlight profile for all photovoltaic generators. Replacing
+it with [site-specific estimates](#week009-site-specific-photovoltaic-availability)
+changed total battery discharge by less than 1 MWh out of 18,146 MWh.
+But at Friday's 5 p.m. demand peak, the fleet discharged **204 MW instead
+of 473 MW**, leaving more energy for the evening.
+
+## Reconstructing Arizona's grid for July 2024
+
+The weekly results describe a GridSFM scenario. For example,
+[sixteen unverified 100 MW solar ratings](LAB_NOTES.md#2026-12-14--week009-interpretation-the-repeated-solar-ratings)
+accounted for nearly three quarters of Week009's solar generation.
+For our [independent Arizona model](reconstruction/README.md), we retain
+the network geography and electrical parameters as a starting point and
+reconstruct demand, generation, storage and interstate exchanges from
+separate sources.
+
+![Arizona transmission network by voltage and potential interstate connections](reconstruction/GEOGRAPHY.png)
+
+The left panel shows the Arizona network. The right panel identifies
+40 possible interstate circuits from GridSFM's Western model. None are
+in the standalone Arizona case. Lines connect bus coordinates; they
+are not surveyed routes. [Map details](reconstruction/GEOGRAPHY.md) ·
+[Border connections](reconstruction/BORDER.md)
+
+The [study plan](ARIZONA_MODEL_PLAN.md) covers all 744 hours of July
+so we can compare demand and generation with monthly records before
+extracting July 15–21. The [network and equipment inventories](reconstruction/README.md)
+are available for review. Hourly demand at substations, plant connections
+and physical flows across the state boundary still need to be established.
+
+- **Demand.** We plan to reconcile [county estimates with retail sales](reconstruction/DEMAND.md)
+  by sector. Modeling [large industrial customers](reconstruction/INDUSTRIAL.md)
+  such as copper mines separately requires removing their share of the
+  county estimates first.
+- **Generation and storage.** We used U.S. Energy Information Administration
+  records to identify [power plants](reconstruction/FLEET.md) and
+  [28 batteries](reconstruction/STORAGE.md) in operation before July.
+  The earlier studies included 12 batteries.
+- **Geography.** We identified [possible plant connections](reconstruction/STATIONS.md)
+  and examined where [balancing-area boundaries](reconstruction/EXCHANGE.md)
+  differ from the state border.
+
+To extract and verify the network without using a published dispatch or
+running an optimizer, follow the [reconstruction instructions](reconstruction/README.md#rebuild-without-the-operating-case-or-past-results).
+
+## Completed AC studies
+
+| Study | Results | Instructions |
+|---|---|---|
+| July 15 snapshots | [Independent solves](LAB_NOTES.md#2026-12-11--independent-results-pair002) matched the published 16:00 cost within $0.001/h and tested 04:00 profiles on the same equipment. | [Replay without solving](#reproduce-from-a-clone) · [Solve both snapshots](#independent-snapshots) |
+| July 15, 24 hours | Modeled as generators, the batteries supplied 936 MW all day without charging. [Enforcing a battery energy budget](DAY_RESULTS.md) raised the cost of serving the same demand by 11.7%. | [One-day study](#one-day-battery-study) |
+| July 15–21, 168 hours | [Battery duration, pricing, losses and cyclic endpoints](WEEK_RESULTS.md). All 168 hours are optimized together, with no daily reset. | [Weekly studies](#one-continuous-week) |
+| Same week, revised inputs | [Summer generator ratings and solver tolerance](LAB_NOTES.md#2026-12-13--week007-result-accepted-after-six-additional-iterations), [county demand](LAB_NOTES.md#2026-12-14--week008-result-accepted) and [site-specific solar](LAB_NOTES.md#2026-12-14--week009-result-accepted). | [Summer ratings](#combined-cycle-summer-sensitivity-week006) · [Demand](#week008-spatially-varying-demand-unchanged-weekly-energy) · [Solar](#week009-site-specific-photovoltaic-availability) |
+
+The [lab notebook](LAB_NOTES.md) records the assumptions, solver runs,
+independent checks and reasons for revising the inputs.
 
 ## Reproduce from a clone
+
+The snapshot replay, independent solves, one-day study and baseline week
+can each start from public inputs and the files in this repository.
+Later comparisons reuse earlier results. Starting with [Week007](#week007-tighter-ipopt-constraint-tolerance),
+the runner requires specific historical results and a matching environment.
+Those solver archives are not included in a clone.
+
+### Replay the published 16:00 solution without solving
+
+The replay assigns GridSFM's published voltages, generation and branch
+flows to the CVXOPF model and checks the cost, balances and operating limits.
+The reference is a local AC solution, not a measured dispatch.
 
 From the repository root, with the [CVXOPF prerequisites](../../README.md) installed:
 
