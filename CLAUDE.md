@@ -438,16 +438,8 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 `delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
 
-Both storage models accept a positive scalar or exactly T nonnegative finite
-values for each limit. Initial SoC must fit the first capacity and terminal
-targets the last. Builds copy schedules and publish effective time-major arrays
-as `storage_apparent_power_rating_series` and `storage_capacity_series`
-(or `ls_` prefixes). The one-dimensional fields record the first interval.
-Generator P/Q bounds and each polynomial coefficient also accept a scalar or
-a schedule in their existing field. A piecewise-linear generator's `cost_points`
-accepts one curve or one curve per interval, with any number of knots from
-two upward in each curve. Hierarchical control requires time-independent
-device parameters until window slicing is supported.
+Generator coefficients, PWL offers, P/Q bounds and battery limits accept
+interval schedules in standalone OPF builds. See [modeling.md](docs/modeling.md#time-dependent-costs-and-capacity).
 
 ### `StorageUnitLossy` fields
 

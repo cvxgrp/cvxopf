@@ -59,11 +59,9 @@ Dispatch depends on the physical system and its costs:
 - load-shedding cost; and
 - the energy already stored at the start of each interval.
 
-A dispatchable generator can represent grid energy at a chronological market
-price by supplying the price schedule as `cost_coeffs[1]`. Generation costs, available resources,
-network restrictions and the cost of unserved load remain explicit model
-inputs. Historical market prices may describe a different physical system
-from the outage or recovery scenario being studied.
+A dispatchable generator can represent a time-dependent market price through
+its linear cost coefficient. Historical prices may describe a different
+physical system from an outage or recovery scenario.
 
 Tariffs or contracts can be represented through explicitly defined costs or
 constraints when they are part of the question being studied.
@@ -379,79 +377,16 @@ absent. Building a problem does not modify the input case dictionary.
 
 #### Time-dependent costs and capacity
 
-Give each generator parameter one value. A number applies in every interval.
-A sequence supplies one value per interval. The four bounds (`p_min_mw`,
-`p_max_mw`, `q_min_mvar`, `q_max_mvar`) and each polynomial coefficient in
-`cost_coeffs=(c0, c1, c2)` follow this rule independently. For example,
-`cost_coeffs=(0.0, (20.0, 50.0, 20.0), 0.02)` varies the linear price across
-three intervals while holding the quadratic coefficient at 0.02.
+In a multistep OPF, each generator P/Q limit and each polynomial coefficient
+accepts a scalar or a sequence of exactly `T` finite values. For example,
+`p_max_mw=(80, 50)` and `cost_coeffs=(0, 2, (0.02, 0.04))` change the limit
+and quadratic cost between two intervals. For piecewise-linear generation,
+pass one curve in `cost_points` or one curve per interval. Each curve can have
+its own knots. Equal values use the static model path.
 
-Here a generator imported with quadratic costs has a schedule for maximum
-output and linear price.
-
-```python
-from cvxopf import gen_from_matpower, build_opf_multistep
-
-generators = gen_from_matpower(case["gen"], case["gencost"])
-g = generators[0]
-c0, _, c2 = g.cost_coeffs
-g.cost_coeffs = (c0, (20.0, 50.0, 20.0), c2)  # linear price in $/MWh
-g.p_max_mw = (100.0, 50.0, 100.0)             # MW
-build = build_opf_multistep(
-    case, df_P, T=3, formulation="lossy_dc", generators=generators,
-)
-```
-
-Quadratic coefficients must be nonnegative. Lower bounds must be at or below
-upper bounds in every interval. For an outage with positive minimum output,
-set both P bounds to zero in that interval. An out-of-service unit has zero
-effective bounds throughout. Reactive limits apply to AC/SOCP.
-
-For a piecewise-linear cost, pass one curve in `cost_points` to use it in
-every interval, or pass a sequence of exactly `T` curves in time order. Each
-curve has its own knot count and MW coordinates. Each knot gives total cost
-per hour at that power. For example, this generator has two, three, then four
-knots across three intervals.
-
-```python
-g = DispatchableGenerator(
-    bus=1, p_max_mw=100.0, cost_type="piecewise_linear",
-    cost_points=(
-        ((0, 0), (100, 2000)),
-        ((0, 0), (40, 800), (100, 3200)),
-        ((0, 0), (25, 500), (60, 1550), (100, 3550)),
-    ),
-)
-```
-
-Each curve needs at least two finite `(MW, cost_per_hour)` pairs with strictly
-increasing MW. The end segments extend beyond the first and last knots.
-As with a static curve, a nonconvex curve uses its lower convex hull and
-issues a warning for that approximation.
-
-Each coefficient or bound schedule must contain exactly `T` finite real values
-in problem-time order, or one value for `build_opf`. Inputs are copied at build time. Tariff calendars
-and unit conversions belong in the application; prices in $/kWh need a factor
-of 1,000 to become $/MWh. Zero and negative prices are allowed. A signed
-generator settles positive and negative power at the same price.
-
-Shared assembly evaluates each generator's cost rate at its dispatched MW
-in each interval and multiplies the sum by `delta` in hours. The integrated
-cost is `build.expressions["generator_cost"]`.
-Effective bounds are published as `Pgmin_series`, `Pgmax_series`, `Qgmin_series`
-and `Qgmax_series` in `build.data`, with shape `(T, ng)` in per-unit when the
-corresponding limit is scheduled. The one-dimensional bounds and `gencost`
-record the first interval. To export a scheduled generator to static MATPOWER
-tables, select a zero-based interval with `step=` on `generator_matpower_gen`,
-`generator_gencost`, or `make_singlenode_case`. Keep the original devices for
-multistep builds.
-
-Standalone builds support all formulations and both temporal assemblies,
-including supported numerical preparation. Hierarchical control and the
-static `max_generation_marginal_cost` diagnostic reject generator series.
-
-Battery power and energy limits accept the same two input shapes. See
-[time-dependent battery capacity](#time-dependent-battery-capacity).
+Run `uv run --extra notebook marimo run notebooks/time_dependent_generators.py`
+to explore hourly offers, dispatch and branch flows in the
+[24-hour Case30 notebook](../notebooks/time_dependent_generators.py).
 
 ## Multi-step example
 
@@ -801,45 +736,11 @@ same physical signals are represented at a finer resolution. See
 
 ### Time-dependent battery capacity
 
-For both `StorageUnitIdeal` and `StorageUnitLossy`, `apparent_power_rating`
-limits net power (MVA in AC/SOCP, MW in DC) and `capacity` limits stored
-energy (MWh). Give each field a positive scalar for a constant limit or a
-sequence of exactly `T` finite nonnegative limits, one per interval. A
-scheduled zero can represent an outage. Builds copy schedules in the order
-supplied.
-
-```python
-unit = StorageUnitIdeal(
-    bus=5, initial_soc=50.0,
-    apparent_power_rating=(50.0, 0.0, 25.0),
-    capacity=(100.0, 80.0, 60.0),
-)
-build = build_opf_multistep(
-    ppc, df_P, df_Q, T=3, formulation="ac", storage=[unit],
-)
-```
-
-The power rating limits each interval's inverter circle in AC/SOCP and
-absolute real power in DC. For lossy storage it limits net injection
-`p_dis - p_ch`; the existing split-operation diagnostic still applies.
-With a scheduled capacity, the energy constraint enforces
-`0 <= results["soc"][t] <= capacity[t]` for every unit and step
-(`ls_soc` for lossy storage). SoC is measured in MWh. It is the stored energy
-after that step's charging or discharging, and its maximum is independent of
-the maximum power. Initial SoC must fit the first capacity and a terminal SoC target
-must fit the last. Both must be nonnegative.
-Changing the maximum SoC does not reset SoC or discard stored energy: the
-existing dynamics must still hold, so an unreachable reduction makes the
-problem infeasible.
-
-Effective trajectories appear in `build.data` as
-`storage_apparent_power_rating_series` and `storage_capacity_series`, or
-`ls_apparent_power_rating_series` and `ls_capacity_series` for lossy storage,
-with shape `(T, number_of_units)`. The corresponding one-dimensional fields
-record the first interval.
-All four standalone formulations, both temporal assemblies and supported
-numerical preparation accept these series. Hierarchical control rejects them
-until window slicing is supported.
+For both battery models, `apparent_power_rating` and `capacity` accept a
+positive scalar or `T` finite, nonnegative interval limits. The rating
+bounds inverter power (MVA in AC/SOCP, MW in DC). The capacity bounds
+post-step stored energy in MWh. Initial SoC must fit the first capacity and
+a terminal target must fit the last.
 
 ## Lossy batteries
 

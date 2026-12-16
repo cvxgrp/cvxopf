@@ -23,19 +23,16 @@ No circularity.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import cvxpy as cp
 
+from cvxopf._temporal_assembly import ScalarOrSeries, is_schedule, numeric_profile
 
 # ---------------------------------------------------------------------------
 # Storage unit dataclass
 # ---------------------------------------------------------------------------
-
-ScalarOrSeries = float | Sequence[float] | np.ndarray
-
 
 @dataclass
 class StorageUnitIdeal:
@@ -124,38 +121,50 @@ _LIMIT_FIELDS = ("apparent_power_rating", "capacity")
 
 def has_time_series(storage_units: list) -> bool:
     """Whether storage limits require temporal slicing."""
-    return any(np.ndim(getattr(unit, field)) != 0
+    return any(is_schedule(getattr(unit, field))
                for unit in storage_units for field in _LIMIT_FIELDS)
 
 
-def _limit_values(storage_units: list, field: str, steps: int) -> np.ndarray:
+def _is_scalar_limit(value) -> bool:
+    if isinstance(value, np.ndarray):
+        return value.ndim == 0 and value.dtype.kind in "iuf"
+    return isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, bool)
+
+
+def _limit_values(limits: list, field: str, steps: int) -> np.ndarray:
     """Return (units,) for fixed limits or (steps, units) for a scheduled fleet."""
+    if all(_is_scalar_limit(value) for value in limits):
+        fixed = np.asarray(limits)
+        if fixed.dtype.kind in "iuf":
+            fixed = fixed.astype(float, copy=False)
+            if (np.isfinite(fixed) & (fixed > 0)).all():
+                return fixed
+
+    # Mixed fleets need interval alignment. Invalid inputs get a device-specific error.
     inputs = []
-    for index, unit in enumerate(storage_units):
+    for index, limit in enumerate(limits):
         label = f"Storage unit {index}: {field}"
-        try:
-            value = np.asarray(getattr(unit, field))
-            if value.dtype.kind not in "iuf" or value.shape not in ((), (steps,)):
-                raise ValueError
-            value = value.astype(float, copy=False)
-            if not np.isfinite(value).all():
-                raise ValueError
-        except (TypeError, ValueError) as exc:
-            raise ValueError(f"{label} must be a finite real scalar or a sequence of {steps} finite values") from exc
-        if value.ndim == 0 and value <= 0:
+        value = numeric_profile(limit, label, steps)
+        if _is_scalar_limit(limit) and value <= 0:
             raise ValueError(f"{label} must be > 0 for a constant limit")
-        if np.any(value < 0):
+        if np.min(value) < 0:
             raise ValueError(f"{label} must be >= 0 at every step")
         inputs.append(value)
-    if any(value.ndim for value in inputs):
+    if any(isinstance(value, np.ndarray) for value in inputs):
         return np.column_stack([np.broadcast_to(value, (steps,)) for value in inputs])
     return np.array(inputs, dtype=float)
 
 
 def _operating_limit(storage_units: list, field: str, power: cp.Expression) -> np.ndarray:
     """Match a device limit to a step or time-last power expression."""
-    steps = 1 if power.ndim == 1 else power.shape[1]
-    values = _limit_values(storage_units, field, steps)
+    limits = [getattr(unit, field) for unit in storage_units]
+    # Builders validate fixed limits once in preparation. Keep the scalar
+    # operating set on its original per-device vector at every step.
+    if all(_is_scalar_limit(value) for value in limits):
+        values = np.asarray(limits, dtype=float)
+    else:
+        steps = 1 if power.ndim == 1 else power.shape[1]
+        values = _limit_values(limits, field, steps)
     if power.ndim == 1:
         return values.reshape(-1)
     return values.T if values.ndim == 2 else values[:, None]
@@ -193,13 +202,19 @@ def _validate_storage(
     """
     storage_units = storage_units or []
     limits = {}
+    profile_fields = []
     for field in _LIMIT_FIELDS:
-        values = _limit_values(storage_units, field, horizon_steps)
+        inputs = [getattr(unit, field) for unit in storage_units]
+        values = _limit_values(inputs, field, horizon_steps)
+        if any(not _is_scalar_limit(value) for value in inputs):
+            profile_fields.append(field)
         if values.ndim == 2:
             limits[f"{field}_series"] = values
             limits[field] = values[0].copy()
         else:
             limits[field] = values
+    if profile_fields:
+        limits["profile_fields"] = tuple(profile_fields)
     first_capacity = limits["capacity"]
     last_capacity = limits["capacity_series"][-1] if "capacity_series" in limits else first_capacity
 
@@ -592,8 +607,12 @@ def _capability_constraints(
 ) -> list[cp.Constraint]:
     """Inverter disks, with affine zero-power constraints for zero ratings."""
     if np.any(rating == 0):
-        ratings = np.broadcast_to(rating, b.shape)
-        active = ratings > 0
+        if b.ndim == 2 and rating.shape == (b.shape[0], 1):
+            ratings = rating
+            active = rating[:, 0] > 0  # Select whole devices for a fixed zero rating.
+        else:
+            ratings = np.broadcast_to(rating, b.shape)
+            active = ratings > 0
         constraints = [b[~active] == 0, b_q[~active] == 0]
         if np.any(active):
             constraints += _capability_constraints(

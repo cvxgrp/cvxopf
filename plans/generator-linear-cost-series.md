@@ -1,11 +1,7 @@
 # Time-varying generator prices
 
-**Status:** implemented. The current API accepts a scalar or a schedule in
-each P/Q limit and each polynomial coefficient in `cost_coeffs`. Piecewise-linear
-`cost_points` accepts one curve or one per interval, with independent knots.
-The plan below records the original proposal.
-See the [modeling guidance](../docs/modeling.md#time-dependent-costs-and-capacity)
-for the current API and limitations.
+The standalone OPF now accepts schedules in `cost_coeffs`. Its API supersedes the proposal below.
+See the [generator modeling guide](../docs/modeling.md#time-dependent-costs-and-capacity).
 
 ## Purpose
 

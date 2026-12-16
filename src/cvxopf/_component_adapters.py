@@ -1232,11 +1232,12 @@ def _storage_limit_options(
     prepared: Mapping[str, object], context: StepContext | VectorizedContext,
     prefix: str = "storage",
 ) -> dict[str, np.ndarray]:
-    """Pass only opted-in limit replacements to the component functions."""
+    """Reuse prepared profile inputs, including profiles that collapsed to a fixed limit."""
+    fields = cast(tuple[str, ...], prepared.get(f"{prefix}_profile_fields", ()))
     return {
         argument: _bound_values(prepared, f"{prefix}_{field}", context)
         for argument, field in (("rating", "apparent_power_rating"), ("capacity", "capacity"))
-        if f"{prefix}_{field}_series" in prepared
+        if field in fields
     }
 
 
@@ -1426,7 +1427,7 @@ def _lossy_storage_metadata(
     prepared: Mapping[str, object],
     formulation: Formulation,
 ) -> Mapping[str, object]:
-    return dict(prepared)
+    return {key: value for key, value in prepared.items() if key != "ls_profile_fields"}
 
 
 def _lossy_storage_variable_names(formulation: Formulation) -> tuple[str, ...]:

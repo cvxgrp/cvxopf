@@ -37,14 +37,16 @@ Import chain:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from collections.abc import Mapping, Sequence
+from math import isfinite
 from numbers import Number
 
 import numpy as np
 import cvxpy as cp
 
-from cvxopf.cost import poly_cost_expr, polynomial_series_cost_expr, pwl_series_cost_expr
+from cvxopf._temporal_assembly import ScalarOrSeries, is_schedule, numeric_profile
+from cvxopf.cost import CostSchedules, PWLProfile, poly_cost_expr, pwl_cost_profile
 
 
 # MATPOWER column indices (gen and gencost tables)
@@ -65,7 +67,6 @@ _COST_SHUTDOWN = 2
 _COST_NCOST = 3
 
 
-ScalarOrSeries = float | Sequence[float] | np.ndarray
 CostCurve = Sequence[Sequence[float]] | np.ndarray
 
 
@@ -124,9 +125,8 @@ class DispatchableGenerator:
     for all intervals or a sequence of exactly T finite values in time order
     (one for a single-step build). For example, cost_coeffs=(0, (20, 50), .01)
     schedules only the linear price. Quadratic coefficients must be nonnegative.
-    Builds copy the values. MATPOWER tables require an explicit interval for
-    scheduled fields. Hierarchical control and the static marginal-cost
-    diagnostic require time-independent inputs.
+    Standalone builds snapshot the schedules. Hierarchical control and the
+    static marginal-cost diagnostic require time-independent inputs.
     """
 
     bus: int
@@ -156,43 +156,32 @@ def _coefficients(g) -> tuple:
         raise ValueError("cost_coeffs must contain polynomial coefficients (c0, c1, c2)") from exc
 
 
-def _is_schedule(value) -> bool:
-    return not np.isscalar(value) and not (isinstance(value, np.ndarray) and value.ndim == 0)
-
-
 def _is_curve_schedule(points) -> bool:
     """A schedule starts with a curve, a static curve starts with an (MW, cost) pair."""
     if points is None:
         return False
     try:
         first = next(iter(points))
-        return len(first) == 0 or _is_schedule(first[0])
+        return len(first) == 0 or is_schedule(first[0])
     except (TypeError, IndexError, KeyError, StopIteration):
         return False
 
 
-def _cost_curve(curve, label: str) -> np.ndarray:
-    """Validate one curve independently of the knots in any other interval."""
+def _cost_curve(curve, label: str) -> tuple:
+    """Validate one curve and return its knots as a tuple."""
     try:
-        points = np.asarray(curve)
+        points = tuple((x, y) for x, y in curve) if curve is not None else ()
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{label} must contain (power, cost) pairs") from exc
-    if curve is None or (points.ndim and len(points) < 2):
+    if len(points) < 2:
         raise ValueError(f"{label} requires at least two (power, cost) pairs")
-    if points.ndim != 2 or points.shape[1] != 2:
-        raise ValueError(f"{label} must contain (power, cost) pairs")
     try:
-        if points.dtype.kind == "O":
-            if not all(isinstance(v, Number) and not np.iscomplexobj(v) for v in points.flat):
-                raise ValueError
-        elif points.dtype.kind not in "iuf":
-            raise ValueError
-        points = points.astype(float, copy=False)
-        if not np.isfinite(points).all():
+        if not all(isinstance(v, Number) and not isinstance(v, (complex, np.complexfloating))
+                   and isfinite(v) for pair in points for v in pair):
             raise ValueError
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"{label} must contain only finite real values") from exc
-    if np.any(np.diff(points[:, 0]) <= 0):
+    if any(float(a[0]) >= float(b[0]) for a, b in zip(points, points[1:])):
         raise ValueError(f"{label} power coordinates must be strictly increasing")
     return points
 
@@ -200,105 +189,54 @@ def _cost_curve(curve, label: str) -> np.ndarray:
 def has_time_series(generators: list) -> bool:
     """Whether a fleet needs temporal data rather than static diagnostics."""
     for g in generators:
-        if any(_is_schedule(getattr(g, name)) for name in _BOUND_FIELDS.values()):
+        if any(is_schedule(getattr(g, name)) for name in _BOUND_FIELDS.values()):
             return True
-        if any(_is_schedule(c) for c in _coefficients(g)):
+        if any(is_schedule(c) for c in _coefficients(g)):
             return True
         if _is_curve_schedule(g.cost_points):
             return True
     return False
 
 
-def _numeric_input(value, label: str, steps: int | None) -> np.ndarray:
-    """Validate a scalar or one chronological sequence."""
-    try:
-        a = np.asarray(value)
-        if a.dtype.kind not in "iuf" or a.ndim > 1 or not a.size:
-            raise ValueError
-        a = a.astype(float, copy=False)
-        if not np.isfinite(a).all():
-            raise ValueError
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{label} must be a finite real scalar or a one-dimensional sequence of finite values") from exc
-    if a.ndim and steps is not None and len(a) != steps:
-        raise ValueError(f"{label} must have exactly {steps} values, got {len(a)}")
-    return a
+def _ordered(lower: float | np.ndarray, upper: float | np.ndarray) -> bool:
+    """Compare scalars directly, or check each interval of a schedule."""
+    ordered = lower <= upper
+    return bool(ordered.all()) if isinstance(ordered, np.ndarray) else ordered
 
 
-def _at_table_step(value, step: int | None, label: str, *, scheduled: bool):
-    """A static table can represent one interval of a scheduled parameter."""
-    if step is not None and (isinstance(step, (bool, np.bool_))
-                             or not isinstance(step, (int, np.integer)) or step < 0):
-        raise ValueError("step must be a nonnegative integer")
-    if not scheduled:
-        return value
-    if step is None:
-        raise ValueError(f"{label} is a time series; select an explicit step for a static table")
-    if step >= len(value):
-        raise ValueError(f"{label}: step must be an integer between 0 and {len(value) - 1}")
-    if not isinstance(value, (Sequence, np.ndarray)):
-        value = np.asarray(value)  # Index array-like schedules by position.
-    return value[step]
-
-
-def _table_value(value, step: int | None, label: str):
-    if not np.isscalar(value):
-        array = _numeric_input(value, label, None)
-        value = array if array.ndim else array.item()
-    return _at_table_step(value, step, label, scheduled=not np.isscalar(value))
-
-
-def _prepare_series(generators: list, prepared: dict, steps: int, base: float) -> None:
-    """Snapshot scheduled columns, broadcasting other units' scalar bounds."""
-    for key, field in _BOUND_FIELDS.items():
-        inputs = [getattr(g, field) for g in generators]
-        if any(_is_schedule(value) for value in inputs):
-            values = np.tile(prepared[key], (steps, 1))
-            for k, (g, value) in enumerate(zip(generators, inputs)):
-                if g.status == 1 and _is_schedule(value):
-                    values[:, k] = np.asarray(value) / base
-            prepared[f"{key}_series"] = values
-
-    # Remove scheduled terms from the static cost before adding them per interval.
-    costs: dict[int, np.ndarray] = {}
-    curves = {}
-    static = prepared["gencost"].copy()
-    for k, g in enumerate(generators):
-        if _is_curve_schedule(g.cost_points):
-            curves[k] = tuple(np.array(curve, dtype=float, copy=True) for curve in g.cost_points)
-            # A zero constant polynomial replaces this unit's entire first-interval PWL row.
-            static[k, [_COST_MODEL, _COST_NCOST, 4]] = (2, 1, 0)
-            continue
-        coeffs = _coefficients(g)
-        for power, value in enumerate(coeffs):
-            if not _is_schedule(value):
-                continue
-            static[k, 4 + len(coeffs) - 1 - power] = 0.0
-            if power not in costs:
-                costs[power] = np.zeros((len(generators), steps))
-            costs[power][k] = value
-    if costs or curves:
-        prepared["_generator_static_gencost"] = static
-    if costs:
-        prepared["_generator_cost_series"] = costs
-    if curves:
-        prepared["_generator_pwl_series"] = curves
+def _validate_curve_schedule(curves, label: str, collect: bool) -> PWLProfile | None:
+    """Validate every curve. A second distinct curve calls for an interval index."""
+    if isinstance(curves, np.ndarray) and curves.ndim == 3 and curves.dtype.kind in "iuf":
+        if curves.strides[0] == 0 or np.array_equal(curves.min(axis=0), curves.max(axis=0)):
+            _cost_curve(curves[0], f"{label} at step 0")
+            return None
+    lookup = {}
+    indices = None
+    previous = object()
+    index = 0
+    for t, curve in enumerate(curves):
+        if curve is not previous:
+            points = _cost_curve(curve, f"{label} at step {t}")
+            previous = curve
+            if collect:
+                index = lookup.setdefault(points, len(lookup))
+                if index and indices is None:
+                    indices = np.zeros(len(curves), dtype=np.intp)
+        if indices is not None:
+            indices[t] = index
+    if indices is None:
+        return None
+    return pwl_cost_profile(lookup, indices)
 
 
 def prepared_cost_rate(
     prepared: Mapping[str, object], power_mw: cp.Expression, *, step: int | None = None,
 ) -> cp.Expression:
     """Return the fleet's cost rate at one step or across the horizon."""
-    static = prepared.get("_generator_static_gencost", prepared["gencost"])
-    rate = (gen_cost_expr(static, power_mw) if step is not None
-            else horizon_cost_rate(static, power_mw, power_mw.shape[1]))
-    if "_generator_cost_series" in prepared:
-        coefficients = {power: values if step is None else values[:, step]
-                        for power, values in prepared["_generator_cost_series"].items()}
-        rate = rate + polynomial_series_cost_expr(coefficients, power_mw)
-    for k, curves in prepared.get("_generator_pwl_series", {}).items():
-        rate = rate + pwl_series_cost_expr(curves, power_mw[k], step=step)
-    return rate
+    schedules = prepared.get("_generator_cost_series")
+    if step is None:
+        return horizon_cost_rate(prepared["gencost"], power_mw, power_mw.shape[1], schedules=schedules)
+    return gen_cost_expr(prepared["gencost"], power_mw, schedules=schedules, step=step)
 
 
 def max_generation_marginal_cost(
@@ -427,23 +365,31 @@ def max_generation_marginal_cost(
     return 0.0 if not bounds else float(max(bounds))
 
 
-def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | None = None) -> None:
+def _validate_generators(
+    gens: list, ext_bus_ids: set, *, horizon_steps: int = 1,
+    collect_profiles: bool = False,
+) -> tuple[list, dict[str, dict[int, np.ndarray]], CostSchedules]:
     """
-    Validate a list of DispatchableGenerator objects.
+    Return first-interval generators for MATPOWER and optionally collect varying inputs.
 
     Raises
     ------
     ValueError
         If any generator fails a check, with an indexed message.
     """
-    if not gens:
-        return
+    snapshots = []
+    bound_profiles: dict[str, dict[int, np.ndarray]] = {}
+    cost_profiles: CostSchedules = {}
     for i, g in enumerate(gens):
         bounds = {}
-        for field in _BOUND_FIELDS.values():
-            bound = _numeric_input(getattr(g, field), f"Generator {i}: {field}", horizon_steps)
-            if horizon_steps is None and bound.ndim:
-                horizon_steps = len(bound)
+        overrides = {}
+        for key, field in _BOUND_FIELDS.items():
+            raw = getattr(g, field)
+            bound = numeric_profile(raw, f"Generator {i}: {field}", horizon_steps)
+            if is_schedule(raw):
+                overrides[field] = bound[0] if isinstance(bound, np.ndarray) else bound
+            if collect_profiles and isinstance(bound, np.ndarray) and g.status == 1:
+                bound_profiles.setdefault(key, {})[i] = bound
             bounds[field] = bound
         numeric_fields = {
             "startup": g.startup,
@@ -451,7 +397,7 @@ def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | N
             "vg": g.vg,
         }
         for name, value in numeric_fields.items():
-            if not np.isfinite(value):
+            if not isfinite(value):
                 raise ValueError(
                     f"Generator {i}: {name} must be finite, got {value}"
                 )
@@ -465,7 +411,7 @@ def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | N
                 f"Valid IDs: {sorted(ext_bus_ids)}"
             )
         for lower, upper in (("p_min_mw", "p_max_mw"), ("q_min_mvar", "q_max_mvar")):
-            if np.any(bounds[lower] > bounds[upper]):
+            if not _ordered(bounds[lower], bounds[upper]):
                 raise ValueError(f"Generator {i}: {lower} must be <= {upper} at every step")
         if g.cost_type == "polynomial":
             if g.cost_points is not None:
@@ -483,13 +429,16 @@ def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | N
                     "cost_type='piecewise_linear' for a more general convex "
                     "cost curve."
                 )
-            for power, coeff in enumerate(coeffs):
-                label = f"Generator {i}: cost_coeffs c{power}"
-                value = _numeric_input(coeff, label, horizon_steps)
-                if horizon_steps is None and value.ndim:
-                    horizon_steps = len(value)
-                if power == 2 and np.any(value < 0):
-                    raise ValueError(f"{label} must be >= 0 (convex quadratic)")
+            values = [numeric_profile(c, f"Generator {i}: cost_coeffs c{p}", horizon_steps)
+                      for p, c in enumerate(coeffs)]
+            if len(values) == 3 and not _ordered(0., values[2]):
+                raise ValueError(f"Generator {i}: cost_coeffs c2 must be >= 0 (convex quadratic)")
+            if any(is_schedule(c) for c in coeffs):
+                overrides["cost_coeffs"] = tuple(v[0] if isinstance(v, np.ndarray) else v for v in values)
+                if collect_profiles:
+                    varying = {p: v.copy() for p, v in enumerate(values) if isinstance(v, np.ndarray)}
+                    if varying:
+                        cost_profiles[i] = varying
         elif g.cost_type == "piecewise_linear":
             if g.cost_coeffs is not None:
                 raise ValueError(
@@ -499,12 +448,12 @@ def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | N
             label = f"Generator {i}: cost_points"
             if _is_curve_schedule(g.cost_points):
                 count = len(g.cost_points)
-                if horizon_steps is None:
-                    horizon_steps = count
                 if count != horizon_steps:
                     raise ValueError(f"{label} must have exactly {horizon_steps} curves, got {count}")
-                for step, curve in enumerate(g.cost_points):
-                    _cost_curve(curve, f"{label} at step {step}")
+                schedule = _validate_curve_schedule(g.cost_points, label, collect_profiles)
+                overrides["cost_points"] = next(iter(g.cost_points))
+                if schedule is not None:
+                    cost_profiles[i] = schedule
             else:
                 _cost_curve(g.cost_points, label)
         else:
@@ -512,6 +461,8 @@ def _validate_generators(gens: list, ext_bus_ids: set, *, horizon_steps: int | N
                 f"Generator {i}: unknown cost_type={g.cost_type!r}; expected "
                 "'polynomial' or 'piecewise_linear'"
             )
+        snapshots.append(replace(g, **overrides) if overrides else g)
+    return snapshots, bound_profiles, cost_profiles
 
 
 def make_generator_incidence(gens: list, nb: int, ext_to_int: dict) -> np.ndarray:
@@ -532,11 +483,10 @@ def make_generator_incidence(gens: list, nb: int, ext_to_int: dict) -> np.ndarra
     return Cg
 
 
-def generator_bounds(gens: list, baseMVA: float, *, step: int | None = None) -> tuple:
+def generator_bounds(gens: list, baseMVA: float) -> tuple:
     """
     Return (Pgmin, Pgmax, Qgmin, Qgmax) as (ng,) per-unit numpy arrays.
 
-    Supply a zero-based step to select an interval for scheduled bounds.
     Out-of-service generators (status != 1) have all four bounds zeroed,
     matching the AC/DC parse functions.
     """
@@ -548,10 +498,10 @@ def generator_bounds(gens: list, baseMVA: float, *, step: int | None = None) -> 
     for k, g in enumerate(gens):
         if int(g.status) != 1:
             continue
-        Pgmin[k] = _table_value(g.p_min_mw, step, "p_min_mw") / baseMVA
-        Pgmax[k] = _table_value(g.p_max_mw, step, "p_max_mw") / baseMVA
-        Qgmin[k] = _table_value(g.q_min_mvar, step, "q_min_mvar") / baseMVA
-        Qgmax[k] = _table_value(g.q_max_mvar, step, "q_max_mvar") / baseMVA
+        Pgmin[k] = g.p_min_mw / baseMVA
+        Pgmax[k] = g.p_max_mw / baseMVA
+        Qgmin[k] = g.q_min_mvar / baseMVA
+        Qgmax[k] = g.q_max_mvar / baseMVA
     return Pgmin, Pgmax, Qgmin, Qgmax
 
 
@@ -564,8 +514,10 @@ def _prepare_data(
     *, horizon_steps: int = 1,
 ) -> dict:
     """Validate and prepare formulation-independent generator data."""
-    _validate_generators(generators, ext_bus_ids, horizon_steps=horizon_steps)
-    Pgmin, Pgmax, Qgmin, Qgmax = generator_bounds(generators, baseMVA, step=0)
+    snapshots, bound_profiles, cost_profiles = _validate_generators(
+        generators, ext_bus_ids, horizon_steps=horizon_steps, collect_profiles=True,
+    )
+    Pgmin, Pgmax, Qgmin, Qgmax = generator_bounds(snapshots, baseMVA)
     prepared = {
         "ng": len(generators),
         "generators": generators,
@@ -584,9 +536,15 @@ def _prepare_data(
         "Pgmax": Pgmax,
         "Qgmin": Qgmin,
         "Qgmax": Qgmax,
-        "gencost": generator_gencost(generators, step=0),
+        "gencost": generator_gencost(snapshots),
     }
-    _prepare_series(generators, prepared, horizon_steps, baseMVA)
+    for key, columns in bound_profiles.items():
+        values = np.broadcast_to(prepared[key], (horizon_steps, len(generators))).copy()
+        for k, column in columns.items():
+            np.divide(column, baseMVA, out=values[:, k])
+        prepared[f"{key}_series"] = values
+    if cost_profiles:
+        prepared["_generator_cost_series"] = cost_profiles
     return prepared
 
 
@@ -609,28 +567,24 @@ def _build_metadata(prepared: dict, *, reactive: bool) -> dict:
     return metadata
 
 
-def generator_gencost(gens: list, *, step: int | None = None) -> np.ndarray:
+def generator_gencost(gens: list) -> np.ndarray:
     """
     Serialize generator cost data to a MATPOWER gencost array.
 
-    Scheduled coefficients and PWL curves require an explicit zero-based step.
-    Each PWL row records the knot count and coordinates for that interval.
-    Polynomial and PWL cost modeling stays in cost.py. Rows are padded to the
-    widest row, as MATPOWER does for mixed cost models.
+    This function translates data only. Polynomial and PWL cost modeling stays
+    in cost.poly_cost_expr. Rows are padded to the widest row, as MATPOWER does
+    for mixed cost models.
     """
     rows = []
     for g in gens:
         if g.cost_type == "polynomial":
-            coeffs = _coefficients(g)
-            payload = [_table_value(coeffs[power], step, f"cost_coeffs c{power}")
-                       for power in reversed(range(len(coeffs)))]
+            coeffs = (0.0,) if g.cost_coeffs is None else tuple(g.cost_coeffs)
+            payload = list(reversed(coeffs))
             model = 2
             ncost = len(coeffs)
         elif g.cost_type == "piecewise_linear":
-            selected = _at_table_step(g.cost_points, step, "cost_points",
-                                      scheduled=_is_curve_schedule(g.cost_points))
-            points = _cost_curve(selected, "cost_points")
-            payload = points.ravel()
+            points = () if g.cost_points is None else tuple(g.cost_points)
+            payload = [value for point in points for value in point]
             model = 1
             ncost = len(points)
         else:
@@ -649,20 +603,20 @@ def generator_gencost(gens: list, *, step: int | None = None) -> np.ndarray:
     return gencost
 
 
-def generator_matpower_gen(gens: list, baseMVA: float, *, step: int | None = None) -> np.ndarray:
-    """Serialize generator bounds to MATPOWER, selecting a step for schedules."""
+def generator_matpower_gen(gens: list, baseMVA: float) -> np.ndarray:
+    """Serialize generators to a MATPOWER gen array with 21 columns."""
     gen = np.zeros((len(gens), 21))
     for k, g in enumerate(gens):
         gen[k, _GEN_BUS] = g.bus
         gen[k, _PG] = 0.0
         gen[k, _QG] = 0.0
-        gen[k, _QMAX] = _table_value(g.q_max_mvar, step, "q_max_mvar")
-        gen[k, _QMIN] = _table_value(g.q_min_mvar, step, "q_min_mvar")
+        gen[k, _QMAX] = g.q_max_mvar
+        gen[k, _QMIN] = g.q_min_mvar
         gen[k, _VG] = g.vg
         gen[k, _MBASE] = baseMVA
         gen[k, _GEN_STATUS] = g.status
-        gen[k, _PMAX] = _table_value(g.p_max_mw, step, "p_max_mw")
-        gen[k, _PMIN] = _table_value(g.p_min_mw, step, "p_min_mw")
+        gen[k, _PMAX] = g.p_max_mw
+        gen[k, _PMIN] = g.p_min_mw
     return gen
 
 
@@ -676,10 +630,10 @@ def _case_with_generators(case: dict, gens: list, *, horizon_steps: int = 1) -> 
     validation and reindexing path internally. The input case is not mutated.
     """
     ext_bus_ids = set(np.asarray(case["bus"])[:, 0].astype(int).tolist())
-    _validate_generators(gens, ext_bus_ids, horizon_steps=horizon_steps)
+    snapshots, _, _ = _validate_generators(gens, ext_bus_ids, horizon_steps=horizon_steps)
     normalized = dict(case)
-    normalized["gen"] = generator_matpower_gen(gens, float(case["baseMVA"]), step=0)
-    normalized["gencost"] = generator_gencost(gens, step=0)
+    normalized["gen"] = generator_matpower_gen(snapshots, float(case["baseMVA"]))
+    normalized["gencost"] = generator_gencost(snapshots)
     return normalized
 
 
@@ -851,7 +805,9 @@ def coupling_constraints(
     return []
 
 
-def gen_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
+def gen_cost_expr(
+    gencost: np.ndarray, Pg_MW, *, schedules: CostSchedules | None = None, step: int | None = None,
+) -> cp.Expression:
     """
     Generation stage-cost-rate expression. Thin wrapper over poly_cost_expr.
 
@@ -860,7 +816,7 @@ def gen_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
     (cost.py) and is kept there so cost.py is the single source of truth.
     Shared assembly multiplies this rate by the interval duration.
     """
-    expression = poly_cost_expr(gencost, Pg_MW)
+    expression = poly_cost_expr(gencost, Pg_MW, schedules=schedules, step=step)
     if isinstance(expression, cp.Expression):
         return expression
     return cp.Constant(expression)
@@ -870,6 +826,7 @@ def horizon_cost_rate(
     gencost: np.ndarray,
     Pg_MW: cp.Expression,
     horizon_steps: int,
+    *, schedules: CostSchedules | None = None,
 ) -> cp.Expression:
     """Return one generation cost-rate value per interval.
 
@@ -877,9 +834,9 @@ def horizon_cost_rate(
     scalar expression.  Horizon assembly still requires a length-``T`` rate,
     so broadcast that scalar without changing the per-interval cost meaning.
     """
-    expression = gen_cost_expr(gencost, Pg_MW)
+    expression = gen_cost_expr(gencost, Pg_MW, schedules=schedules)
     if expression.is_scalar():
-        return cp.multiply(np.ones(horizon_steps), expression)
+        return cp.promote(expression, (horizon_steps,))
     if expression.shape != (horizon_steps,):
         raise ValueError(
             "vectorized generation cost must be scalar or horizon-shaped, "
