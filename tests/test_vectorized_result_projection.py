@@ -109,6 +109,8 @@ def _lossy_vectorized_build(
         "ns": 1,
         "storage_device_ids": np.array(["battery"], dtype=object),
         "storage_device_id_is_explicit": np.array([True]),
+        "storage_initial_soc": np.array([10.0]),
+        "storage_terminal_constraint": np.array(["equality"], dtype=object),
         "storage_terminal_soc": np.array([12.0]),
         "nnd": 1,
         "nd_available": np.array([[7.0], [8.0], [9.0]])[:horizon],
@@ -186,6 +188,7 @@ def test_vectorized_lossy_results_restore_complete_public_time_first_contract():
     assert results["p_net"].shape == (3, 2)
     assert results["b"].shape == (3, 1)
     assert results["soc"].shape == (3, 1)
+    assert "storage_initial_soc" not in results
     np.testing.assert_array_equal(results["soc"][:, 0], [11.0, 9.0, 12.0])
     np.testing.assert_array_equal(results["storage_terminal_deviation"], [0.0])
     assert results["p_nd"].shape == (3, 1)

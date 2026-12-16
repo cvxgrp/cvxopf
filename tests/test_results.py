@@ -473,6 +473,8 @@ class TestEdgeCases:
                 "ns": 1,
                 "storage_device_ids": np.array(["storage_0"], dtype=object),
                 "storage_device_id_is_explicit": np.array([False]),
+                "storage_initial_soc": np.array([50.0]),
+                "storage_terminal_constraint": np.array([None], dtype=object),
                 "storage_terminal_soc": np.array([50.0]),
                 "nnd": 1,
                 "nd_p_available": np.array([20.0]),
@@ -600,6 +602,10 @@ class TestEdgeCases:
                     ["storage_0"], dtype=object
                 ),
                 "storage_device_id_is_explicit": np.array([False]),
+                "storage_initial_soc": np.array([50.0]),
+                "storage_terminal_constraint": np.array(
+                    [None if soft_terminal else "equality"], dtype=object
+                ),
                 "storage_terminal_soc": np.array([50.0]),
             })
             expressions["storage_cost"] = x

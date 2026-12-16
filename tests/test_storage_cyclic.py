@@ -8,12 +8,14 @@ import pandas as pd
 import pytest
 
 from cvxopf import (
-    DispatchableGenerator, NumericalPreparation, OPFOptions, SimultaneousOperationError,
+    DispatchableGenerator, NumericalPreparation, OPFBuild, OPFOptions, SimultaneousOperationError,
     StorageUnitIdeal, StorageUnitLossy, audit_socp_relaxation, build_opf,
     build_opf_multistep, extract_results, recover_socp_voltage,
 )
 from cvxopf._hierarchical_solver import _complete_start
 from cvxopf._socp_initialization import _assign_primal
+from cvxopf.network import make_ybus_matpower, reindex_case_to_consecutive
+from cvxopf.storage_lossy import SPLIT_TOLERANCE_MW
 from cvxopf.testcases import make_singlenode_case
 from tests.socp_reference_cases import two_bus
 
@@ -83,7 +85,10 @@ def test_cyclic_builds_have_finite_graphs_and_conditional_results(
             continue
         expected = [1., np.nan, 3.] if prefix == "storage" else [3., np.nan, 1.]
         np.testing.assert_equal(build.data[key], expected)
+        ids = ["hard", "ideal", "soft"] if prefix == "storage" else ["soft", "lossy", "hard"]
+        np.testing.assert_array_equal(results[f"{prefix}_device_ids"], ids)
         assert results[key] is None
+        assert build.expressions[f"{prefix}_cost"].is_dcp()
         assert build.expressions[f"{prefix}_terminal_cost"].is_dcp()
 
 
@@ -116,7 +121,10 @@ def test_two_hour_load_leveling(layout, demand, cyclic, start, cost):
     np.testing.assert_allclose(result["Pg"][:, 0], demand - power, atol=1e-6)
 
 
-@pytest.mark.parametrize("unit", [IDEAL, LOSSY])
+@pytest.mark.parametrize("unit", [
+    IDEAL, LOSSY,
+    replace(LOSSY, charge_efficiency=1., discharge_efficiency=1., self_discharge_per_month=0.),
+])
 @pytest.mark.parametrize("layout", ["single", "stepwise", "vectorized"])
 def test_mixed_boundaries_and_losses(unit, layout):
     """Assigned states at non-unit delta, including a one-step leakage refill."""
@@ -202,6 +210,11 @@ def test_closure_is_independent_of_transitions_and_fleet_totals():
     audit = audit_socp_relaxation(build, result)
     recovery = recover_socp_voltage(build, result)
     for prefix, state, family in (("storage", "soc", "storage"), ("ls", "ls_soc", "lossy_storage")):
+        # The model itself must reject the two opposing errors, not only the audit.
+        leaf = build.variables[state]
+        violations = [np.max(c.violation()) for c in build.prob.constraints
+                      if any(v is leaf for v in c.variables())]
+        assert max(violations) == pytest.approx(1.)
         key = f"{prefix}_initial_soc"
         np.testing.assert_equal(result[key], [1., 4., 0.])
         np.testing.assert_equal(result[state][-1], [1., 3., 1.])
@@ -257,3 +270,150 @@ def test_donor_seeds_actual_cyclic_starts_and_only_fixed_rows_are_reset(prepared
     _complete_start(ac)
     for state in ("soc", "ls_soc"):
         np.testing.assert_equal(ac.variables[state].value[:, 0], [1., 4., 0.])
+
+
+@pytest.mark.parametrize("unit", [IDEAL, LOSSY])
+def test_rotating_and_pinning_a_cycle_preserves_cost(unit):
+    """Only demand varies; the last interval must wrap to the new start."""
+    delta = .5
+    demand = np.array([4., 5., .5])
+    generator = DispatchableGenerator(bus=1, p_max_mw=8., cost_coeffs=(0., 0., 1.))
+    lossy = isinstance(unit, StorageUnitLossy)
+    family = "lossy_storage" if lossy else "storage"
+    initial_key = "ls_initial_soc" if lossy else "storage_initial_soc"
+
+    def model(load, start=None):
+        battery = unit if start is None else replace(
+            unit, initial_soc=start, terminal_soc=start, terminal_constraint="equality",
+        )
+        return build_opf_multistep(
+            make_singlenode_case(load[0], [generator]), pd.DataFrame(load), T=len(load),
+            formulation="singlenode_dc", delta=delta, **{family: [battery]},
+        )
+
+    # Assign the very same feasible dispatch to a fixed and a free model.
+    # Each boundary has nonzero inventory, including the relocated seam.
+    boundaries = np.array([1.25, .75, .25])
+    energy = np.r_[boundaries, boundaries[0]]
+    r = (1 - unit.self_discharge_per_month) ** (delta / 730) if lossy else 1.
+    change = (energy[1:] - r * energy[:-1]) / delta
+    if lossy:
+        charge = np.maximum(change, 0) / unit.charge_efficiency
+        discharge = np.maximum(-change, 0) * unit.discharge_efficiency
+        powers = {"ls_p_ch": charge, "ls_p_dis": discharge}
+        net, throughput = discharge - charge, discharge + charge
+    else:
+        net, throughput = -change, abs(change)
+        powers = {"b": net}
+    generation = demand - net
+    cost = delta * np.sum(generation**2 + unit.aging_weight * throughput)
+    free = model(demand)
+    rotated = model(np.roll(demand, -1))
+    for build, shift in ((model(demand, energy[0]), 0), (free, 0), (rotated, -1)):
+        states = np.roll(boundaries, shift)
+        build.variables["ls_soc" if lossy else "soc"].value = np.r_[states, states[0]][None, :]
+        for key, values in {**powers, "Pg": generation / build.data["baseMVA"]}.items():
+            build.variables[key].value = np.roll(values, shift)[None, :]
+        assert max(np.max(c.violation()) for c in build.prob.constraints) < 1e-12
+        assert build.prob.objective.value == pytest.approx(cost, abs=1e-10)
+        if lossy:
+            np.testing.assert_allclose(extract_results(build)["ls_self_discharge"][:, 0],
+                                       (1 - r) * states, atol=1e-12)
+
+    # The optimum can have several starting levels. Pin the one actually returned.
+    free.solve()
+    assert free.prob.status == cp.OPTIMAL
+    assert max(np.max(c.violation()) for c in free.prob.constraints) < 1e-5
+    start = extract_results(free)[initial_key][0]
+    for build in (rotated, model(demand, start)):
+        build.solve()
+        assert build.prob.status == cp.OPTIMAL
+        assert build.prob.value == pytest.approx(free.prob.value, rel=1e-6)
+        assert max(np.max(c.violation()) for c in build.prob.constraints) < 1e-5
+
+
+def _check_ac_dispatch(result, case, demand, delta, ideal, lossy):
+    """Reconstruct power balance, battery energy and cost in engineering units."""
+    ybus = make_ybus_matpower(reindex_case_to_consecutive(case)[0])
+    v = result["Vm"] * np.exp(1j * np.deg2rad(result["Va_deg"]))
+    network = case["baseMVA"] * v * np.conj(v @ ybus.T)
+    injections = -demand.astype(complex)
+    injections[:, 0] += (result["Pg"] + 1j * result["Qg"])[:, 0]
+    for unit, prefix, state, p, q in (
+        (ideal, "storage", "soc", "b", "b_q"),
+        (lossy, "ls", "ls_soc", "ls_b", "ls_b_q"),
+    ):
+        power = result[p] + 1j * result[q]
+        injections[:, 1] += power[:, 0]
+        assert np.max(abs(power)) <= unit.apparent_power_rating + 1e-5
+        energy = np.vstack([result[f"{prefix}_initial_soc"], result[state]])
+        assert energy.min() >= -1e-5 and energy.max() <= unit.capacity + 1e-5
+        np.testing.assert_allclose(energy[-1], energy[0], atol=1e-5)
+        assert np.ptp(energy) > 1e-5
+    np.testing.assert_allclose(network, injections, atol=1e-4, rtol=0.)
+
+    previous = np.vstack([result["storage_initial_soc"], result["soc"][:-1]])
+    np.testing.assert_allclose(result["soc"], previous - delta * result["b"], atol=1e-5)
+    charge, discharge = result["ls_p_ch"], result["ls_p_dis"]
+    assert min(charge.min(), discharge.min()) >= -1e-5
+    assert np.minimum(charge, discharge).max() <= SPLIT_TOLERANCE_MW
+    np.testing.assert_allclose(result["ls_b"], discharge - charge, atol=1e-7)
+    previous = np.vstack([result["ls_initial_soc"], result["ls_soc"][:-1]])
+    r = (1 - lossy.self_discharge_per_month) ** (delta / 730)
+    expected = r * previous + delta * (
+        lossy.charge_efficiency * charge - discharge / lossy.discharge_efficiency
+    )
+    np.testing.assert_allclose(result["ls_soc"], expected, atol=1e-5)
+    generation = np.polyval(case["gencost"][0, 4:7], result["Pg"])
+    cycling = ideal.aging_weight * abs(result["b"]) + lossy.aging_weight * (charge + discharge)
+    assert result["objective"] == pytest.approx(delta * np.sum(generation + cycling), abs=1e-5)
+
+
+def test_cyclic_ac_layouts_and_prepared_socp_start(monkeypatch):
+    """Check a load swing with both batteries operating at the receiving bus."""
+    delta = .5
+    ideal = replace(IDEAL, bus=2, capacity=2., apparent_power_rating=2.)
+    lossy = replace(LOSSY, bus=2, capacity=2.5, apparent_power_rating=3.)
+    case = two_bus()
+    demand = np.array([[0., 55.], [0., 5.], [0., 21.]])
+    donors = []
+    solve = OPFBuild.solve
+
+    def record_donor(build, **kwargs):
+        solve(build, **kwargs)
+        if build.formulation == "socp":
+            result = extract_results(build)
+            audit = audit_socp_relaxation(build, result)
+            assert audit["complete"] and audit["feasible"], audit["residuals"]
+            donors.append(result)
+
+    monkeypatch.setattr(OPFBuild, "solve", record_donor)
+    costs = []
+    for layout, seeded in (("stepwise", False), ("vectorized", False), ("vectorized", True)):
+        options = OPFOptions(numerical_preparation=NumericalPreparation(
+            normalize_device_limits=seeded, exact_fixed_boxes=seeded, cost_coordinates=seeded,
+            objective_assembly="component_first" if seeded else "hourly",
+        ))
+        build = build_opf_multistep(
+            case, pd.DataFrame(demand), pd.DataFrame(np.zeros_like(demand)),
+            T=len(demand), formulation="ac", temporal_assembly=layout, delta=delta,
+            storage=[ideal], lossy_storage=[lossy], options=options,
+            ac_initialization="socp" if seeded else "default",
+        )
+        build.solve()
+        result = extract_results(build)
+        assert result["status"] == cp.OPTIMAL
+        assert len(donors) == int(seeded)
+        if seeded:
+            evidence = build.preparation_evidence
+            start = evidence.coordinates.expand(evidence.reduced_x0)
+            assert np.isfinite(start).all()
+            offsets = {vid: first for vid, _, first, _ in evidence.start_layout}
+            for state, key in (("soc", "storage_initial_soc"), ("ls_soc", "ls_initial_soc")):
+                initial = donors[0][key][0]
+                assert initial > 1e-5
+                assert start[offsets[build.variables[state].id]] == pytest.approx(initial, abs=1e-7)
+
+        _check_ac_dispatch(result, case, demand, delta, ideal, lossy)
+        costs.append(result["objective"])
+    np.testing.assert_allclose(costs, costs[0], rtol=1e-6)

@@ -431,12 +431,16 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | `bus` | int | required | External (MATPOWER) bus ID |
 | `apparent_power_rating` | float | required | S_max (MVA); AC/SOCP: circle constraint; DC: real power bound |
 | `capacity` | float | required | Energy capacity Q (MWh) |
-| `initial_soc` | float | required | Initial state of charge (MWh); 0 ≤ initial_soc ≤ capacity |
+| `initial_soc` | float or None | required | Starting energy in [0, capacity] MWh, or None paired with `terminal_constraint="cyclic"` |
 | `aging_weight` | float | 1e-2 | L1 cycling penalty weight λ (objective units/MWh); 0.0 = zero-cost storage |
 | `device_id` | str or None | None | Stable cross-build identity when supplied. Omitted IDs receive collision-safe build-local positional labels and are marked non-explicit in metadata. |
 
 `delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
+
+Both battery classes accept a known starting energy or a free cyclic start. With a known start, the finish is free unless a terminal constraint or penalty is configured. With a cyclic start, each battery chooses its starting energy and restores it at the end of the full horizon. Leave `terminal_soc`, `terminal_cost` and `terminal_weight` unset. Hierarchical control requires known starting energies.
+
+Vectorized models retain the first energy column; single-step and stepwise models use the last state as the cyclic predecessor. Keep `NaN` placeholders in input metadata out of expressions and solver starts. For fleets with cyclic units, prepend the result's `storage_initial_soc` or `ls_initial_soc` to `soc` or `ls_soc` to reconstruct all boundaries. Use the corresponding input vector for fixed-only fleets. See [starting and ending energy](docs/modeling.md#starting-and-ending-energy).
 
 ### `StorageUnitLossy` fields
 
@@ -845,6 +849,7 @@ their plans are not imported by this documentation-only addition.
 | 23 — Unit commitment | 🔲 Future | Add opt-in relaxed generator commitment to `lossy_dc` and `singlenode_dc`, use a deterministic relax–partial-round–resolve–final-round–polish procedure, and pass the resulting fixed commitment schedule plus polished SoC signposts into an explicitly configured AC realization. The MVP omits startup/shutdown logic, minimum-up/down times, reserves, and mixed-integer global-optimality claims. See `plans/milestone-23-unit-commitment.md`. |
 | 24 — Phase-angle DC optimal power flow | 🔲 Future | Add explicit `phase_angle_dc` alongside existing formulations, with affine angle/flow equations, fixed transformers, island references, shared devices, and independent DC-OPF validation. Preserve existing models/defaults. See `plans/milestone-24-phase-angle-dc.md`. |
 | 25 — Model-independent hierarchies and aggregate signposts | 🔲 Draft | Extend M21 with compatible model pairs, including same-model shorter-horizon consistency checks, and opt-in fleet storage-energy equality through shared cross-device coupling assembly. Preserve M17 defaults and individual realized states; distinguish objective equivalence from nonunique trajectory identity. See [plan](plans/milestone-25-hierarchy-model-pairs-and-aggregate-signposts.md). |
+| 26 — Free cyclic battery boundaries | Implemented | Per-device cyclic starts for ideal and lossy batteries across all standalone formulations. See [plan and verification](plans/milestone-26-free-cyclic-storage.md). |
 
 ---
 

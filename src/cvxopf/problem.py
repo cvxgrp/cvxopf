@@ -189,7 +189,7 @@ class OPFBuild:
         Vectorized multi-step uses one time-last cp.Variable.
 
         When storage is present:
-            b (real power, MW), b_q (reactive power, MVAr, AC only),
+            b (real power, MW), b_q (reactive power, MVAr, AC/SOCP only),
             soc (state of charge, MWh)
         When lossy storage is present:
             ls_p_ch, ls_p_dis (charge/discharge power, MW, nonnegative),
@@ -228,6 +228,7 @@ class OPFBuild:
         When lossy storage is present: n_ls, Cls, ls_bus, ls_device_ids,
                  ls_device_id_is_explicit, ls_delta, ls_retention, and
                  per-unit ls_* parameter arrays mirroring the device fields
+        The input arrays ``storage_initial_soc`` and ``ls_initial_soc`` contain NaN for cyclic batteries. Read the corresponding vector from ``extract_results()`` for the chosen starting energies.
         Imported first-class loads always add: nload, nsheddable, Cload,
                  load_device_ids, load_bus_external, load_bus_internal,
                  load_has_reactive, load_is_sheddable,
@@ -629,12 +630,9 @@ def build_opf(
         threshold. Sparse P/Q storage is independent. Unrelated concurrent
         CVXPY calls must run in separate processes because this setting is global.
     storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance.
+        Ideal batteries with a known starting energy, or ``initial_soc=None`` and ``terminal_constraint="cyclic"`` to choose it. A cyclic ideal battery cannot supply net real power over a single interval.
     lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge. If None, none are modelled.
-        Supported only with the default numerical-preparation policy.
+        Lossy batteries have the same boundary choices as ideal batteries. Charging and discharging have separate efficiencies. A cyclic battery may charge to replace self-discharge.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over the interval, is passed to every component's temporal
@@ -768,14 +766,9 @@ def build_opf_multistep(
         For AC, "socp" solves a matched SOCP to seed IPOPT on each call to
         build.solve(). Requires no caller-supplied coupling constraints.
     storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance. Storage SoC
-        dynamics are automatically added as coupling constraints.
+        Ideal batteries. Supply a starting energy in MWh or pair ``initial_soc=None`` with ``terminal_constraint="cyclic"`` to let a battery choose its starting energy and return to it at the end of the full horizon. Each battery can have a different policy.
     lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge; SoC dynamics are added
-        automatically. Supported only with the default
-        numerical-preparation policy.
+        Lossy batteries use the same boundary choices and account for charging efficiency, discharging efficiency and self-discharge in every interval, including the first.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over each interval, is passed to every component's temporal

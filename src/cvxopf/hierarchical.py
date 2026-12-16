@@ -501,6 +501,8 @@ def _known_storage_start(unit: StorageUnitIdeal) -> float:
 class HierarchicalInputs:
     """Validated, defensively copied physical data for one hierarchy.
 
+    Each ideal battery needs a unique device ID and a known starting energy in MWh. Free cyclic starts are available only in standalone OPF models.
+
     The frozen container prevents field replacement, but pandas frames,
     device objects, and ``OPFOptions`` retain their ordinary mutable APIs.
     Stage 5 therefore takes a fresh private execution snapshot before any
