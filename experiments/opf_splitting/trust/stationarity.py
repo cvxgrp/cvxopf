@@ -4,7 +4,7 @@ import sys
 from typing import NamedTuple
 
 import numpy as np
-from cvxopf import StorageUnitIdeal, build_opf_multistep
+from cvxopf import Storage, build_opf_multistep
 from cvxopf.network import (
     make_branch_admittance,
     make_ybus_matpower,
@@ -36,7 +36,7 @@ def coordinates(kw, point):
     if not (
         kw["delta"] == 1
         and kw["T"] == 3
-        and isinstance(unit, StorageUnitIdeal)
+        and isinstance(unit, Storage) and not unit.has_losses
         and unit.terminal_constraint == "equality"
         and unit.terminal_soc is not None
         and unit.terminal_cost is None

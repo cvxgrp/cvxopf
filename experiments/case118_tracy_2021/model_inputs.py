@@ -5,7 +5,7 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 
-from cvxopf import Load, NondispatchableUnit, StorageUnitIdeal, gen_from_matpower
+from cvxopf import Load, NondispatchableUnit, Storage, gen_from_matpower
 from experiments.case118_annual_hierarchy.pglib_case import load_pglib_case118
 from .prepare import PreparedInputs, APPROVED_OPERATING_CHOICES
 
@@ -49,7 +49,7 @@ def model_inputs(
         for j, r in enumerate(prepared.renewables.itertuples())
     ]
     storage = [
-        StorageUnitIdeal(
+        Storage(
             bus=int(r.bus),
             device_id=r.device_id,
             capacity=float(r.capacity_mwh),

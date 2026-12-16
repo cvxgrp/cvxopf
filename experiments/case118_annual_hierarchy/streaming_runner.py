@@ -32,7 +32,6 @@ from cvxopf import (
     NumericalPreparation,
     TemporalAssembly,
     Storage,
-    StorageUnitIdeal,
     build_opf_multistep,
     extract_results,
 )
@@ -389,7 +388,7 @@ def build_window(
     formulation: str,
     start: int,
     stop: int,
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     *,
     temporal_assembly: TemporalAssembly = "stepwise",
 ) -> OPFBuild:
@@ -423,7 +422,7 @@ def build_window(
         )
 
 
-def _storage_ids(storage: Sequence[StorageUnitIdeal]) -> tuple[str, ...]:
+def _storage_ids(storage: Sequence[Storage]) -> tuple[str, ...]:
     ids = tuple(unit.device_id for unit in storage)
     if any(device_id is None for device_id in ids):
         raise ValueError("streaming storage requires explicit device IDs")
@@ -893,7 +892,7 @@ def _inner_storage(
     inputs: HierarchicalInputs,
     initial: Mapping[str, float],
     target: Mapping[str, float] | None,
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     ids = _storage_ids(inputs.storage)
     if set(initial) != set(ids) or (target is not None and set(target) != set(ids)):
         raise ValueError("inner storage state identities do not match the fleet")

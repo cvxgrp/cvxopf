@@ -300,8 +300,7 @@ governing milestone plan.
 ### 11.1 Device and energy dynamics
 
 The public dataclass `Storage` takes optional loss parameters through
-`storage=`. The original `StorageUnitLossy` constructor and `lossy_storage=`
-input also select the split model when used together. Shared fields include `bus`,
+`storage=`. Shared fields include `bus`,
 `apparent_power_rating`, `capacity`, `initial_soc`, `aging_weight`, the
 Milestone 12 terminal fields and `device_id`. Loss parameters are:
 
@@ -331,7 +330,7 @@ Conversion loss and self-discharge are reported separately (Section 2):
 
 ### 11.2 Operating set: identical to ideal storage on net power
 
-The model is exactly `StorageUnitIdeal` except for charge/discharge
+The model is exactly ideal storage except for charge/discharge
 efficiency, self-discharge, and the throughput regularization (owner
 decision, 2026-10-21). `p_ch >= 0`, `p_dis >= 0`, and net injection
 `b = p_dis - p_ch` (an expression, not a variable) obeys the ideal operating
@@ -353,47 +352,34 @@ Consequence (Gate 3): when the Section 4 assumptions fail, for example a full
 battery facing uncurtailable surplus, the split powers are bounded only by
 the net rating. On case9 single-node with a full 40 MW unit, 30 MW of
 surplus was absorbed with `p_ch` about 207 MW; with the hull constraint the
-same problem was infeasible. The `ls_split` diagnostic flags such solutions.
+same problem was infeasible. The `storage_split` diagnostic flags such solutions.
 
 ### 11.3 Throughput regularization
 
 Stage-cost rate `aging_weight * (p_ch + p_dis)`, time-integrated by shared
 assembly. `aging_weight` must be strictly positive (Section 3), unlike
-`StorageUnitIdeal`, which admits zero. The default is 1e-2, matching ideal
+ideal storage, which admits zero. The default is 1e-2, matching ideal
 storage.
 
 ### 11.4 Public API and component wiring
 
-- New `lossy_storage=` argument on `build_opf` and `build_opf_multistep`,
-  threaded through every formulation parser to `component_requests()`.
-- New `LOSSY_STORAGE_ADAPTER`, `ACTIVE` in `ac`, `socp`, `lossy_dc`, and
-  `singlenode_dc`.
-- `StorageUnitIdeal`, its adapter, and its result keys are unchanged.
-- Names use the `ls_` prefix to stay distinct in the shared flattened
-  namespaces: variables `ls_p_ch`, `ls_p_dis`, `ls_soc`, and `ls_b_q`
-  (AC/SOCP); detection by `"n_ls" in build.data`.
-- Vectorized multistep assembly represents every lossy-storage box as an
-  explicit constraint. No new `VariableBoxFamily` or leaf-bound
-  qualification is added.
-- Only the default (disabled) numerical-preparation policy is supported for
-  lossy storage. Builds that combine lossy storage with any other policy are
-  rejected with a clear error.
+All four formulations use one storage adapter. The `storage=` sequence
+defines device order and `"ns" in build.data` detects storage. An ideal unit
+uses one signed power variable. A unit with physical losses uses two
+nonnegative power variables. Inverter limits apply to net grid power.
+State of charge and terminal policies cover the entire fleet.
 
 ### 11.5 Results and diagnostic
 
-Result keys (engineering units, per Section 8): `ls_p_ch`, `ls_p_dis`,
-`ls_b` (net injection), `ls_b_q` (AC/SOCP), `ls_soc`, `ls_cost`,
-`ls_conversion_loss`, `ls_self_discharge`, terminal deviation and cost when
-configured, and the split-operation diagnostic
+All storage arrays follow the input order. `b`, `p_ch` and `p_dis` are in
+MW, `b_q` is in MVAr for AC/SOCP, and post-step `soc`,
+`storage_conversion_loss` and `storage_self_discharge` are in MWh.
+`storage_cost` is the fleet’s integrated cycling cost. Configured terminal
+policies publish `storage_terminal_deviation` and soft `storage_terminal_cost`.
 
-    ls_split = min(p_ch, p_dis)   (MW, per unit and interval).
-
-The engineering tolerance for material split operation (Section 5) is
-`SPLIT_TOLERANCE_MW = 1e-3` (owner, 2026-10-21). `extract_results` raises
-`SimultaneousOperationError` when any `ls_split` value exceeds it, naming
-the largest offending unit and interval. The complete results dict is
-attached to the exception, so the solution is never altered or hidden. No
-second solve or fallback is triggered.
+`storage_split = min(p_ch, p_dis)` measures simultaneous operation.
+`extract_results` raises `SimultaneousOperationError` above 0.001 MW and
+attaches the complete results to the exception.
 
 ### 11.6 Scope of the first implementation
 
@@ -419,7 +405,7 @@ for this closeout pass.
 
 | Gate | Disposition | Reproducible evidence |
 |---|---|---|
-| 1 — Algebra and convexity | Satisfied for the approved model | `tests/test_storage_lossy.py::TestValidation` and `TestAlgebra`: parameter rejection, per-device DCP checks, monthly retention, net-power operating set, and transition-preserving throughput perturbation. Solved accounting and heterogeneous-fleet tests independently reconstruct conversion loss, leakage, recurrence, and time-integrated cost at non-unit delta. Shared storage validation and public delta validation remain authoritative. |
+| 1 — Algebra and convexity | Satisfied for the approved model | `tests/test_storage_losses.py::TestValidation` and `TestAlgebra`: parameter rejection, per-device DCP checks, monthly retention, net-power operating set, and transition-preserving throughput perturbation. Solved accounting and heterogeneous-fleet tests independently reconstruct conversion loss, leakage, recurrence, and time-integrated cost at non-unit delta. Shared storage validation and public delta validation remain authoritative. |
 | 2 — Primary exactness behavior | Satisfied for the tested scenarios, conditional on Section 4 | `test_no_split_operation_with_zero_cost_curtailment`, `test_heterogeneous_fleet_with_renewables`, and `test_lossless_parameters_reduce_to_ideal_storage` cover AC, SOCP, lossy DC, and single-node DC. The heterogeneous tests cover both temporal assemblies, renewable-rich/poor intervals, unequal efficiencies and losses, device identities, hard/soft terminal policies, and capability/energy limits. Lossless reduction checks objective agreement on matched fixtures, not global AC optimality. |
 | 3 — Limitations | Satisfied by the Section 11.2 owner-selected counterexample | `test_split_operation_without_curtailment_headroom`: Case9 generator minimums total 30 MW, demand is 28 MW, and a full battery with no self-discharge must dissipate surplus through split operation. The model solves but extraction rejects material simultaneous operation and retains the results. This is the adopted missing-headroom limitation, not a newly claimed positive-curtailment-cost or congested-network experiment. |
 | 4 — Fallback | Deferred | No rounding, mode helper, polishing solve, or automatic repair is implemented or qualified. |
@@ -445,7 +431,7 @@ Executed on 2026-11-12:
 
 ```bash
 uv run --extra dev --extra notebook pytest \
-  tests/test_storage_lossy.py tests/test_storage.py \
+  tests/test_storage_losses.py tests/test_storage.py \
   tests/test_socp_diagnostics.py tests/test_component_assembly.py \
   tests/test_results.py tests/test_storage_efficiency_example.py -q
 ```

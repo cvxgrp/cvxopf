@@ -33,7 +33,7 @@ from cvxopf._temporal_assembly import (
     supports_reactive_power, VariableBoxFamily, box_representation_decision,
 )
 from cvxopf.load import Load
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.hvdc import HVDCLink
 
@@ -43,7 +43,7 @@ def _prepare(formulation, terminal):
         bus=10, p_max_mw=120, q_min_mvar=-40, q_max_mvar=50,
         cost_coeffs=(1, 2, 0.03), vg=1.04,
     )]
-    storage = [StorageUnitIdeal(
+    storage = [Storage(
         bus=30, apparent_power_rating=10, capacity=20, initial_soc=12,
         terminal_soc=10,
         **({"terminal_constraint": "equality"} if terminal == "hard" else

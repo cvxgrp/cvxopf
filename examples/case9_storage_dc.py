@@ -2,7 +2,7 @@
 """
 Lossy DC OPF with a single battery storage unit on case9, T=3 time steps.
 
-Demonstrates StorageUnitIdeal with the lossy DC formulation:
+Demonstrates Storage with the lossy DC formulation:
   - Real power bound only: |b_t| <= S_max  (apparent power rating applied
     as real power limit; no reactive power in DC formulation)
   - State-of-charge dynamics across three time steps
@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf.testcases import case9
-from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+from cvxopf.problem import build_opf_multistep, Storage
 from cvxopf.results import extract_results
 
 
@@ -44,7 +44,7 @@ def main():
     T      = 3
 
     # Storage unit on bus 5 (external bus ID in case9)
-    unit = StorageUnitIdeal(
+    unit = Storage(
         bus=5,
         apparent_power_rating=50.0,   # applied as real power limit in DC
         capacity=100.0,               # Q     = 100 MWh

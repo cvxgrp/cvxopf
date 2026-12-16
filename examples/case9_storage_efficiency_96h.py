@@ -139,16 +139,10 @@ def main(*, plot=False, save_plot=None):
             print(f"WARNING: {error}")
             result = error.results
             split_failed = True
-        if battery.has_losses:
-            charge, discharge, soc = (result[k][:, 0] for k in
-                                      ("ls_p_ch", "ls_p_dis", "ls_soc"))
-            conversion = result["ls_conversion_loss"][:, 0]
-            leakage = result["ls_self_discharge"][:, 0]
-            split = result["ls_split"].max()
-        else:
-            power, soc = result["b"][:, 0], result["soc"][:, 0]
-            charge, discharge = np.maximum(-power, 0), np.maximum(power, 0)
-            conversion, leakage, split = np.zeros(T), np.zeros(T), 0.0
+        charge, discharge, soc = (result[k][:, 0] for k in ("p_ch", "p_dis", "soc"))
+        conversion = result["storage_conversion_loss"][:, 0]
+        leakage = result["storage_self_discharge"][:, 0]
+        split = result["storage_split"].max()
         trajectories[name] = (charge, discharge, soc, split_failed, result["status"])
         balance = (soc[-1] - common["initial_soc"]
                    - delta * (charge.sum() - discharge.sum())

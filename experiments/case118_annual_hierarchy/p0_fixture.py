@@ -17,7 +17,7 @@ from cvxopf import (
     HierarchicalSolveConfig,
     LayerSolveConfig,
     OPFOptions,
-    StorageUnitIdeal,
+    Storage,
     ShiftedRecoveryConfig,
     gen_from_matpower,
 )
@@ -185,7 +185,7 @@ def load_p0_fixture(horizon_steps: int) -> P0Fixture:
     df_load_p = pd.DataFrame(p_values, index=index, columns=columns)
     df_load_q = pd.DataFrame(q_values, index=index, columns=columns)
     storage = (
-        StorageUnitIdeal(
+        Storage(
             bus=7,
             apparent_power_rating=125.0,
             capacity=1_000.0,

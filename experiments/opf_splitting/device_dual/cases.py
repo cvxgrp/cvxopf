@@ -7,8 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from cvxopf.generator import DispatchableGenerator
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 
 from ..az_certificate import support
 
@@ -46,17 +45,13 @@ class Probe:
                 terminal_constraint="equality" if fixed else None,
                 terminal_soc=end if fixed else None,
             )
-            if ideal:
-                units["storage_units"] = [StorageUnitIdeal(**kwargs)]
-            else:
-                units["lossy_storage_units"] = [
-                    StorageUnitLossy(
-                        **kwargs,
-                        charge_efficiency=0.95 if self.hourly else 0.75,
-                        discharge_efficiency=0.95 if self.hourly else 0.5,
-                        self_discharge_per_month=0.02 if self.hourly else 0,
-                    )
-                ]
+            if not ideal:
+                kwargs.update(
+                    charge_efficiency=0.95 if self.hourly else 0.75,
+                    discharge_efficiency=0.95 if self.hourly else 0.5,
+                    self_discharge_per_month=0.02 if self.hourly else 0,
+                )
+            units.setdefault("storage_units", []).append(Storage(**kwargs))
         return units
 
 
@@ -106,8 +101,8 @@ def hourly_control(lossy, p):
 def battery_control(probe, unit):
     """Prove the candidate attains its adjusted-cost bound on both disks."""
     fixed = unit.terminal_soc is not None
-    alpha = F(getattr(unit, "charge_efficiency", 1))
-    beta = 1 / F(getattr(unit, "discharge_efficiency", 1))
+    alpha = F(unit.charge_efficiency)
+    beta = 1 / F(unit.discharge_efficiency)
     dt, w = F(probe.delta), F(unit.aging_weight)
     gamma = (
         (F(probe.p[0] + 5) / alpha, F(probe.p[1] - 4) / beta) if fixed else (F(0),) * 3
@@ -144,7 +139,6 @@ def reference(probe):
             total += F(probe.delta) * (
                 support.quadratic(F(1, 2), 4 - p, 7, 2, 12) - max(-3 * q, 4 * q)
             )
-    for key in ("storage_units", "lossy_storage_units"):
-        for unit in units.get(key, []):
-            total += battery_control(probe, unit)
+    for unit in units.get("storage_units", []):
+        total += battery_control(probe, unit)
     return total, total

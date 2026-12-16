@@ -25,7 +25,6 @@ from cvxopf import (
     OuterPlanRecord,
     ShiftedRecoveryConfig,
     Storage,
-    StorageUnitIdeal,
     ExecutedIntervalRecord,
     gen_from_matpower,
 )
@@ -35,7 +34,7 @@ from cvxopf.testcases import case9
 def _inputs(**overrides):
     case = case9()
     load = Load(5, 90.0, "load-5", q_load_mvar=30.0)
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=7,
         apparent_power_rating=125.0,
         capacity=1_000.0,
@@ -544,10 +543,10 @@ class TestInputs:
             _inputs(options=OPFOptions(enforce_branch_limits=False))
 
     def test_storage_identity_is_required_and_unique(self):
-        missing = StorageUnitIdeal(7, 10.0, 20.0, 10.0)
+        missing = Storage(7, 10.0, 20.0, 10.0)
         with pytest.raises(ValueError, match=r"storage\[0\].device_id"):
             _inputs(storage=(missing,))
-        duplicate = StorageUnitIdeal(7, 10.0, 20.0, 10.0, device_id="battery-7")
+        duplicate = Storage(7, 10.0, 20.0, 10.0, device_id="battery-7")
         with pytest.raises(ValueError, match="must be unique"):
             _inputs(storage=(_inputs().storage[0], duplicate))
 

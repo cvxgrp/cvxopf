@@ -20,7 +20,7 @@ import warnings
 
 import numpy as np
 
-from cvxopf import OPFOptions, StorageUnitIdeal, build_opf_multistep
+from cvxopf import OPFOptions, Storage, build_opf_multistep
 from cvxopf.generator import gen_from_matpower
 from cvxopf.results import extract_results
 from experiments.case118_annual_hierarchy.audit import audit_probe
@@ -181,7 +181,7 @@ def _build_and_solve(
     network: str,
     formulation: str,
     case: dict[str, object],
-    storage: tuple[StorageUnitIdeal, ...],
+    storage: tuple[Storage, ...],
     start: int,
     stop: int,
 ) -> tuple[dict[str, object], Mapping[str, object]]:
@@ -276,7 +276,7 @@ def _build_and_solve(
 
 
 def _boundary_soc(
-    storage: tuple[StorageUnitIdeal, ...],
+    storage: tuple[Storage, ...],
     outer_result: Mapping[str, object],
     boundary: int,
 ) -> np.ndarray:

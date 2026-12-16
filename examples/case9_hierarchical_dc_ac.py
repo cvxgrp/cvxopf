@@ -21,7 +21,7 @@ from cvxopf import (
     HierarchicalInputs,
     HierarchicalPolicy,
     Load,
-    StorageUnitIdeal,
+    Storage,
     gen_from_matpower,
     solve_hierarchical_opf,
 )
@@ -49,7 +49,7 @@ def main():
         generators=tuple(gen_from_matpower(case["gen"], case["gencost"])),
         loads=loads,
         storage=(
-            StorageUnitIdeal(
+            Storage(
                 bus=7,
                 apparent_power_rating=125.0,
                 capacity=1_000.0,

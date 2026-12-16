@@ -22,7 +22,7 @@ import warnings
 import cvxpy as cp
 import numpy as np
 
-from cvxopf import OPFBuild, OPFOptions, StorageUnitIdeal, build_opf_multistep
+from cvxopf import OPFBuild, OPFOptions, Storage, build_opf_multistep
 from cvxopf.hierarchical import HierarchicalAcceptanceTolerances
 from cvxopf.generator import gen_from_matpower
 from cvxopf.results import extract_results
@@ -212,7 +212,7 @@ def _result_summary(
 
 
 def _movement_gate(
-    storage: tuple[StorageUnitIdeal, ...],
+    storage: tuple[Storage, ...],
     result: Mapping[str, object],
     base_mva: float,
 ) -> dict[str, object]:

@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import HVDCLink, StorageUnitIdeal
+from cvxopf import HVDCLink, Storage
 from cvxopf.problem import OPFOptions, build_opf, build_opf_multistep
 from cvxopf.results import extract_results
 from cvxopf.testcases import case9
@@ -67,7 +67,7 @@ def test_delta_scales_every_stage_objective(formulation, multistep):
 
 @pytest.mark.parametrize("formulation", FORMULATIONS)
 def test_named_costs_reconstruct_objective_without_terminal_cost(formulation):
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=1,
         apparent_power_rating=20.0,
         capacity=40.0,
@@ -104,7 +104,7 @@ def test_named_costs_reconstruct_objective_without_terminal_cost(formulation):
 
 
 def test_zero_order_hold_refinement_preserves_soft_terminal_tradeoff():
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=1,
         apparent_power_rating=50.0,
         capacity=100.0,

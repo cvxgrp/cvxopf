@@ -21,7 +21,7 @@ from cvxopf._component_assembly import assemble_component_vectorized, prepare_co
 from cvxopf.generator import DispatchableGenerator
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 
 from ..device_transfer import fixtures, physical, transfer
 
@@ -30,7 +30,7 @@ from ..device_transfer import fixtures, physical, transfer
 class Block:
     key: str
     family: str
-    unit: DispatchableGenerator | StorageUnitIdeal | NondispatchableUnit | Load
+    unit: DispatchableGenerator | Storage | NondispatchableUnit | Load
     p: F
     q: F
     values: tuple = ()
@@ -104,7 +104,7 @@ def priced(b):
         charge += abs(F(float(q)) - q) * max(abs(lo), abs(hi))
         fields = dict(gen=replace(u, bus=7, cost_coeffs=(c0, c1, float(a))))
     else:
-        assert isinstance(u, StorageUnitIdeal)
+        assert isinstance(u, Storage) and not u.has_losses
         S = F(u.apparent_power_rating)
         # The one-hour box is redundant for every independent disk in this
         # Lagrangian: the original initial state can move by +/- the rating.

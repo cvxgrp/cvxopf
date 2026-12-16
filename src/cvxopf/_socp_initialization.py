@@ -14,7 +14,7 @@ from cvxopf._cvxpy_dispatch import sparse_dispatch_policy
 from cvxopf._numerical_preparation import NumericalPreparation, clear_prepared_result
 from cvxopf.results import extract_results
 from cvxopf.socp_diagnostics import recover_socp_voltage
-from cvxopf.storage_lossy import SimultaneousOperationError
+from cvxopf.storage import SimultaneousOperationError
 
 if TYPE_CHECKING:
     from cvxopf.problem import OPFBuild, OPFOptions
@@ -122,6 +122,10 @@ def _assign_primal(build: OPFBuild, candidate: dict[str, Any], network: dict[str
         value = np.asarray(candidate[key], dtype=float)
         if key in {"Pg", "Qg"}:
             value = value / base
+        elif key == "b" and "storage_ideal_indices" in data:
+            value = value[..., data["storage_ideal_indices"]]
+        elif key in {"p_ch", "p_dis"}:
+            value = value[..., data["storage_loss_indices"]]
         values[key] = value if multi else value[np.newaxis, ...]
 
     assignments: list[tuple[cp.Variable, np.ndarray]] = []
@@ -145,9 +149,8 @@ def _assign_primal(build: OPFBuild, candidate: dict[str, Any], network: dict[str
             for variable, row in zip(target, value, strict=True):
                 stage(variable, row)
         else:
-            if key in {"soc", "ls_soc"}:
-                initial_key = "storage_initial_soc" if key == "soc" else "ls_initial_soc"
-                value = np.vstack((data[initial_key], value))
+            if key == "soc":
+                value = np.vstack((data["storage_initial_soc"], value))
             stage(target, value.reshape(len(value), -1).T)
 
     leaf_ids = {v.id for v in build.prob.variables()}

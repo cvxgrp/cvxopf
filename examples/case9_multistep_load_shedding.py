@@ -20,7 +20,7 @@ import pandas as pd
 from cvxopf import (
     Load,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
     extract_results,
 )
@@ -59,7 +59,7 @@ def main():
     ]
     solar_profile = pd.DataFrame({"solar-5": [80.0, 20.0, 0.0]})
     storage = [
-        StorageUnitIdeal(
+        Storage(
             bus=7,
             apparent_power_rating=40.0,
             capacity=60.0,

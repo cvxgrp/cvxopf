@@ -14,7 +14,7 @@ import pytest
 from cvxopf import (
     Load,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
     extract_results,
     gen_from_matpower,
@@ -44,7 +44,7 @@ def fixture(formulation):
         formulation=formulation,
         generators=generators,
         storage=[
-            StorageUnitIdeal(
+            Storage(
                 bus=5,
                 capacity=10,
                 initial_soc=5,

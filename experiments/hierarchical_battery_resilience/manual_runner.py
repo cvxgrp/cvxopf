@@ -16,7 +16,7 @@ import numpy as np
 
 from cvxopf import (
     OPFBuild,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
     extract_results,
 )
@@ -161,7 +161,7 @@ class SequentialRunRecord:
     termination_reason: str | None
 
 
-def _storage_id_order(storage: tuple[StorageUnitIdeal, ...]) -> tuple[str, ...]:
+def _storage_id_order(storage: tuple[Storage, ...]) -> tuple[str, ...]:
     ids = tuple(unit.device_id for unit in storage)
     if any(
         device_id is None
@@ -190,7 +190,7 @@ def _aligned_values(
 
 def _outer_storage(
     scenario: FrozenScenario, realized_soc: Mapping[str, float]
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     ids = _storage_id_order(scenario.storage)
     initial = _aligned_values(realized_soc, ids, "realized SoC")
     return tuple(
@@ -204,7 +204,7 @@ def _inner_storage(
     realized_soc: Mapping[str, float],
     target_soc: Mapping[str, float] | None,
     policy: InnerPolicy | None,
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     ids = _storage_id_order(scenario.storage)
     initial = _aligned_values(realized_soc, ids, "realized SoC")
     target = (
@@ -240,7 +240,7 @@ def _build_window(
     formulation: Literal["ac", "lossy_dc"],
     start: int,
     stop: int,
-    storage: tuple[StorageUnitIdeal, ...],
+    storage: tuple[Storage, ...],
 ) -> OPFBuild:
     if not 0 <= start < stop <= scenario.control.horizon_steps:
         raise ValueError(f"Invalid half-open interval [{start}, {stop})")

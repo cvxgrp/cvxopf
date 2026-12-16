@@ -1,5 +1,6 @@
 """Device-blind dual proposal and exact replay on CVXPY's support lift."""
 
+from dataclasses import replace
 from fractions import Fraction as F
 
 import cvxpy as cp
@@ -25,25 +26,39 @@ from .cases import BASE
 MARGIN = 1e-7
 
 
-def native(probe):
+def native(probe, base=BASE):
     """Same AC adapters as the production builder, without power-flow equations."""
     T, delta = len(probe.p), probe.delta
-    prep = PreparationContext(BASE, 1, {7: 0}, frozenset([7]), T, delta, True)
-    parts = prepare_components(component_requests("ac", **probe.units()), "ac", prep)
+    prep = PreparationContext(base, 1, {7: 0}, frozenset([7]), T, delta, True)
     context = VectorizedContext(
         "ac",
         T,
         delta,
-        BASE,
+        base,
         prep.ext_to_int,
         ACNetworkState(cp.Variable((1, T)), (), False),
     )
-    terms = assemble_component_vectorized(parts, context)
+    def assemble(**units):
+        parts = prepare_components(component_requests("ac", **units), "ac", prep)
+        return assemble_component_vectorized(parts, context)
+
+    units = probe.units()
+    batteries = units.pop("storage_units", ())
+    terms = dict(assemble(**units))
+    # Published dual witnesses address rows and columns in the original per-device order.
+    for i, unit in enumerate(batteries):
+        term = assemble(generators=[], storage_units=[unit])["storage"]
+        model = term.model
+        if unit.has_losses:
+            disk, lower, upper, charge, discharge = model.operating_constraints
+            model = replace(model, operating_constraints=(charge, discharge, lower, upper, disk))
+        # This experiment consumes the graph only. Public result names are fleet-wide.
+        terms[f"storage_{i}"] = replace(term, variables={}, variable_specs={}, model=model)
     model = aggregate_vectorized_contributions(terms).model
     assert not model.network_constraints and model.horizon.terminal_cost is None
     assert not model.exact_boxes
     cost = integrate_vectorized_stage_cost_rate(model.stage_cost_rate, delta)
-    exports = BASE * cp.hstack(
+    exports = base * cp.hstack(
         [cp.vec(x, order="F") for x in (model.injection.p_pu, model.injection.q_pu)]
     )
     constraints = [*model.operating_constraints, *model.horizon.constraints]

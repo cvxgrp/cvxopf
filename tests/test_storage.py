@@ -11,7 +11,7 @@ from cvxpy.reductions.dnlp2smooth.dnlp2smooth import Dnlp2Smooth
 from cvxopf.testcases import case9
 from cvxopf.problem import (
     build_opf, build_opf_multistep,
-    OPFBuild, StorageUnitIdeal,
+    OPFBuild, Storage,
 )
 from cvxopf.results import extract_results
 from cvxopf.storage import (
@@ -21,7 +21,6 @@ from cvxopf.storage import (
     dc_operating_constraints as storage_dc_operating_constraints,
     coupling_constraints as storage_coupling_constraints,
     storage_cost_expr,
-    vectorized_storage_cost_rate,
     terminal_cost_expr as storage_terminal_cost_expr,
 )
 
@@ -61,8 +60,8 @@ def _varying_load_dfs(case_fn, scales):
 
 def _default_unit(bus=1, S_max=50.0, capacity=100.0,
                   initial_soc=50.0, aging_weight=0.0, **kwargs):
-    """Return a StorageUnitIdeal with sensible defaults for testing."""
-    return StorageUnitIdeal(
+    """Return a Storage with sensible defaults for testing."""
+    return Storage(
         bus=bus,
         apparent_power_rating=S_max,
         capacity=capacity,
@@ -126,7 +125,7 @@ class TestStorageComponentInterface:
         if steps is not None:
             values = values[:, :steps]
             power = cp.Variable(values.shape)
-            cost = vectorized_storage_cost_rate(units, power)
+            cost = storage_cost_expr(units, power)
             expected = np.asarray(weights) @ np.abs(values)
             assert cost.shape == (steps,)
         else:
@@ -307,11 +306,11 @@ class TestStorageComponentInterface:
 # Test classes
 # ---------------------------------------------------------------------------
 
-class TestStorageUnitIdeal:
-    """Tests the StorageUnitIdeal dataclass itself."""
+class TestStorage:
+    """Tests the Storage dataclass itself."""
 
     def test_dataclass_fields_exist(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0)
         assert hasattr(unit, "bus")
         assert hasattr(unit, "apparent_power_rating")
@@ -325,17 +324,17 @@ class TestStorageUnitIdeal:
         assert hasattr(unit, "device_id")
 
     def test_default_aging_weight_is_1e_2(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0)
         assert unit.aging_weight == pytest.approx(1e-2)
 
     def test_no_delta_field(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0)
         assert not hasattr(unit, "delta")
 
     def test_custom_aging_weight(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0,
                                  aging_weight=0.5)
         assert unit.aging_weight == pytest.approx(0.5)
@@ -349,7 +348,7 @@ class TestStorageUnitIdeal:
         assert unit.device_id is None
 
     def test_device_id_is_appended_without_breaking_positional_construction(self):
-        unit = StorageUnitIdeal(
+        unit = Storage(
             1, 50.0, 100.0, 50.0, 0.2, None, None, None, None,
             "battery-west",
         )
@@ -363,66 +362,66 @@ class TestStorageUnitIdeal:
 
 
 class TestStorageValidation:
-    """Tests that invalid StorageUnitIdeal parameters raise ValueError."""
+    """Tests that invalid Storage parameters raise ValueError."""
 
     def test_invalid_apparent_power_rating_zero_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=0.0,
+        unit = Storage(bus=1, apparent_power_rating=0.0,
                                  capacity=100.0, initial_soc=50.0)
         with pytest.raises(ValueError, match="apparent_power_rating"):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_invalid_apparent_power_rating_negative_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=-10.0,
+        unit = Storage(bus=1, apparent_power_rating=-10.0,
                                  capacity=100.0, initial_soc=50.0)
         with pytest.raises(ValueError):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_invalid_capacity_zero_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=0.0, initial_soc=0.0)
         with pytest.raises(ValueError, match="capacity"):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_initial_soc_below_zero_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=-1.0)
         with pytest.raises(ValueError, match="initial_soc"):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_initial_soc_above_capacity_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=150.0)
         with pytest.raises(ValueError, match="initial_soc"):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_initial_soc_equals_capacity_is_valid(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=100.0)
         build = build_opf(case9(), formulation="ac", storage=[unit])
         assert isinstance(build, OPFBuild)
 
     def test_initial_soc_zero_is_valid(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=0.0)
         build = build_opf(case9(), formulation="ac", storage=[unit])
         assert isinstance(build, OPFBuild)
 
     def test_negative_aging_weight_raises(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0,
                                  aging_weight=-0.1)
         with pytest.raises(ValueError, match="aging_weight"):
             build_opf(case9(), formulation="ac", storage=[unit])
 
     def test_aging_weight_zero_is_valid(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0,
                                  aging_weight=0.0)
         build = build_opf(case9(), formulation="ac", storage=[unit])
         assert isinstance(build, OPFBuild)
 
     def test_invalid_bus_raises(self):
-        unit = StorageUnitIdeal(bus=999, apparent_power_rating=50.0,
+        unit = Storage(bus=999, apparent_power_rating=50.0,
                                  capacity=100.0, initial_soc=50.0)
         with pytest.raises(ValueError, match="bus"):
             build_opf(case9(), formulation="ac", storage=[unit])
@@ -863,6 +862,7 @@ class TestStorageTerminalPolicy:
             "p_net",
             "b",
             "soc",
+            "p_ch", "p_dis", "storage_split", "storage_conversion_loss", "storage_self_discharge",
             "storage_cost",
             "storage_device_ids",
             "storage_device_id_is_explicit",
@@ -1477,7 +1477,7 @@ class TestStorageNodal:
     def test_storage_affects_dispatch_ac(self):
         # With a large enough storage unit allowed to discharge freely,
         # the generator dispatch should differ from the no-storage case.
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=100.0,
+        unit = Storage(bus=1, apparent_power_rating=100.0,
                                  capacity=200.0, initial_soc=100.0,
                                  aging_weight=0.0)
         _, r_no_stor = _solve_ac_single()
@@ -1491,7 +1491,7 @@ class TestStorageNodal:
         assert total_stor < total_no_stor + 1.0   # allow 1 MW tolerance
 
     def test_storage_affects_dispatch_dc(self):
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=100.0,
+        unit = Storage(bus=1, apparent_power_rating=100.0,
                                  capacity=200.0, initial_soc=100.0,
                                  aging_weight=0.0)
         _, r_no_stor = _solve_dc_single()
@@ -1503,7 +1503,7 @@ class TestStorageNodal:
 
     def test_fully_charged_cannot_charge_further_dc(self):
         # initial_soc == capacity: charging would violate SoC upper bound
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=30.0,
+        unit = Storage(bus=1, apparent_power_rating=30.0,
                                  capacity=50.0, initial_soc=50.0,
                                  aging_weight=0.0)
         df_P, df_Q = _flat_load_dfs(case9, T=1)
@@ -1514,7 +1514,7 @@ class TestStorageNodal:
 
     def test_fully_discharged_cannot_discharge_further_dc(self):
         # initial_soc == 0: discharging would violate SoC lower bound
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=30.0,
+        unit = Storage(bus=1, apparent_power_rating=30.0,
                                  capacity=50.0, initial_soc=0.0,
                                  aging_weight=0.0)
         df_P, df_Q = _flat_load_dfs(case9, T=1)
@@ -1526,7 +1526,7 @@ class TestStorageNodal:
     def test_reactive_support_ac_independent_of_real_power(self):
         # A storage unit with initial_soc=capacity (fully charged) can still
         # provide reactive power in AC — b_q is not constrained by SoC.
-        unit = StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        unit = Storage(bus=1, apparent_power_rating=50.0,
                                  capacity=50.0, initial_soc=50.0,
                                  aging_weight=0.0)
         _, r = _solve_ac_single(storage=[unit])

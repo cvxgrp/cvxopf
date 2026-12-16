@@ -12,7 +12,7 @@ from cvxopf import (
     Load,
     NondispatchableUnit,
     OPFBuild,
-    StorageUnitIdeal,
+    Storage,
 )
 from cvxopf.hierarchical import HierarchicalAcceptanceTolerances
 
@@ -83,7 +83,7 @@ def _device_injections(
     generators: Sequence[DispatchableGenerator],
     loads: Sequence[Load],
     nondispatchable: Sequence[NondispatchableUnit],
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     result: Mapping[str, object],
     *,
     reactive: bool,
@@ -114,7 +114,7 @@ def _device_injections(
 
 
 def _soc_and_terminal_residuals(
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     result: Mapping[str, object],
     delta: float,
     *,
@@ -142,7 +142,7 @@ def _ac_residuals(
     generators: Sequence[DispatchableGenerator],
     loads: Sequence[Load],
     nondispatchable: Sequence[NondispatchableUnit],
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     result: Mapping[str, object],
 ) -> dict[str, float]:
     p_device, q_device = _device_injections(
@@ -217,7 +217,7 @@ def _dc_residuals(
     generators: Sequence[DispatchableGenerator],
     loads: Sequence[Load],
     nondispatchable: Sequence[NondispatchableUnit],
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     result: Mapping[str, object],
     branch_limit_sentinel: float,
 ) -> dict[str, float]:
@@ -275,7 +275,7 @@ def audit_probe(
     generators: Sequence[DispatchableGenerator],
     loads: Sequence[Load],
     nondispatchable: Sequence[NondispatchableUnit],
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     delta: float = 1.0,
     branch_limit_sentinel: float = 1e6,
     tolerances: HierarchicalAcceptanceTolerances | None = None,

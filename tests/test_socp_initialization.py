@@ -11,7 +11,7 @@ import pytest
 from cvxpy.reductions.solvers.nlp_solvers.ipopt_nlpif import IPOPT
 
 from cvxopf import (
-    NumericalPreparation, OPFBuild, OPFOptions, SimultaneousOperationError, StorageUnitLossy,
+    NumericalPreparation, OPFBuild, OPFOptions, SimultaneousOperationError, Storage,
     build_opf, build_opf_multistep, extract_results, recover_socp_voltage,
 )
 from cvxopf._prepared_rollout import physical_snapshot
@@ -103,8 +103,8 @@ def test_opt_in_changes_native_primal_not_ac_model(monkeypatch, prepared):
 def test_multistep_devices_and_layout(assembly, sparse):
     spec = fixture(f"mixed_{assembly}")
     opts = replace(spec["kwargs"]["options"], sparse_pq=sparse)
-    kwargs = dict(spec["kwargs"], options=opts, lossy_storage=[
-        StorageUnitLossy(bus=2, apparent_power_rating=2, capacity=5, initial_soc=2,
+    kwargs = dict(spec["kwargs"], options=opts, storage=[*spec["kwargs"]["storage"],
+        Storage(bus=2, apparent_power_rating=2, capacity=5, initial_soc=2,
                          charge_efficiency=.9, discharge_efficiency=.85, self_discharge_per_month=.02,
                          aging_weight=.5, terminal_soc=2, terminal_constraint="equality"),
     ])
@@ -113,7 +113,7 @@ def test_multistep_devices_and_layout(assembly, sparse):
     result = extract_results(build)
     assert result["status"] == cp.OPTIMAL
     np.testing.assert_allclose(result["soc"][-1, 0], 6., atol=1e-6)
-    np.testing.assert_allclose(result["ls_soc"][-1, 0], 2., atol=1e-6)
+    np.testing.assert_allclose(result["soc"][-1, -1], 2., atol=1e-6)
     assert result["load_shed_fraction"].shape == (3, 1)
     assert result["p_hvdc_in"].shape == (3, 1)
     assert result["p_nd"].shape == (3, 1)

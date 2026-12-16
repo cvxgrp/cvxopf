@@ -12,7 +12,7 @@ from cvxopf import Load
 from cvxopf.testcases import case9, case14
 from cvxopf.problem import (
     OPFBuild,
-    StorageUnitIdeal,
+    Storage,
     build_opf,
     build_opf_multistep,
 )
@@ -380,7 +380,7 @@ class TestEdgeCases:
         assert all(results[field] is None for field in fields)
 
     def test_unreachable_hard_terminal_policy_retains_storage_schema(self):
-        unit = StorageUnitIdeal(
+        unit = Storage(
             bus=1,
             apparent_power_rating=10.0,
             capacity=100.0,
@@ -404,6 +404,7 @@ class TestEdgeCases:
             "p_net",
             "b",
             "soc",
+            "p_ch", "p_dis", "storage_split", "storage_conversion_loss", "storage_self_discharge",
             "storage_cost",
             "storage_device_ids",
             "storage_device_id_is_explicit",
@@ -604,7 +605,8 @@ class TestEdgeCases:
             })
             expressions["storage_cost"] = x
             expected |= {
-                "b", "soc", "storage_cost",
+                "b", "soc", "storage_cost", "p_ch", "p_dis",
+                "storage_split", "storage_conversion_loss", "storage_self_discharge",
                 "storage_device_ids",
                 "storage_device_id_is_explicit",
                 "storage_terminal_deviation",

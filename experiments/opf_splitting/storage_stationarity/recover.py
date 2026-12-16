@@ -75,7 +75,7 @@ def check_layout(block, K, mapping):
     direction = [a, q, -1] + [0] * 7
     if (
         block.family != "storage"
-        or not isinstance(unit, devices.StorageUnitIdeal)
+        or not isinstance(unit, devices.Storage) or unit.has_losses
         or not rating <= initial <= capacity - rating
         or K["shape"] != [16, 10]
         or K["nonneg"] != list(range(4, 10))

@@ -744,10 +744,9 @@ lossy = Storage(bus=7, apparent_power_rating=10, capacity=40, initial_soc=20,
 build = build_opf_multistep(ppc, df_P, df_Q, T=T, storage=[ideal, lossy])
 ```
 
-Ideal results use `b` and `soc`. Lossy results use `ls_b` and `ls_soc`.
-Columns preserve input order within each group. The original constructors
-and `lossy_storage=` input are supported for existing callers. Entries supplied
-through `lossy_storage=` always use the split model.
+Every battery uses the same result fields. After `build.solve()`,
+`extract_results(build)["soc"][:, 1]` gives the second battery’s post-step
+energy in MWh. The columns of each storage array follow the input list.
 
 For interval duration `delta`, the retained fraction of initial interval
 energy is `r = (1 - self_discharge_per_month)**(delta/730)`. Nonnegative
@@ -764,16 +763,15 @@ charge/discharge mode constraint. Cycling cost is
 `delta * aging_weight * sum(p_ch + p_dis)` over the horizon. Conversion and
 self-discharge losses are reported separately in MWh per interval.
 
-Results use distinct names: `ls_p_ch`, `ls_p_dis`, `ls_b` (net injection),
-`ls_b_q` (AC/SOCP), `ls_soc`, `ls_cost`, `ls_conversion_loss`,
-`ls_self_discharge` and `ls_split`, plus device IDs and configured terminal
-fields. Array layouts follow the same single-step/time-first conventions as
-ideal storage. SOCP auditing and voltage recovery independently check lossy
-injections, split-power nonnegativity, net inverter capability, energy bounds,
-energy recurrence and hard terminal constraints. Soft terminal targets are
-costs, not feasibility constraints.
+Read net real injection from `b`, reactive injection from `b_q` (AC/SOCP),
+and nonnegative charge and discharge from `p_ch` and `p_dis`.
+`storage_cost` integrates cycling across the fleet. The fields
+`storage_conversion_loss` and `storage_self_discharge` give per-interval MWh.
+Ideal batteries report zero losses and use the signed dispatch to report each
+direction. Single-step arrays have shape `(ns,)` and multistep arrays have
+shape `(T, ns)`.
 
-`ls_split = min(p_ch, p_dis)` measures simultaneous charging and discharging.
+`storage_split = min(p_ch, p_dis)` measures simultaneous operation in MW.
 If any value exceeds 0.001 MW, `extract_results` raises
 `SimultaneousOperationError`; the unchanged full result dictionary is
 available as `exc.results`. Positive throughput cost discourages simultaneous

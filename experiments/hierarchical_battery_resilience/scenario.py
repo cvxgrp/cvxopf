@@ -18,7 +18,7 @@ from cvxopf.problem import (
     Load,
     NondispatchableUnit,
     OPFOptions,
-    StorageUnitIdeal,
+    Storage,
 )
 from cvxopf.testcases import case9
 
@@ -67,7 +67,7 @@ class FrozenScenario:
     generators: tuple[DispatchableGenerator, ...]
     loads: tuple[Load, ...]
     nondispatchable: tuple[NondispatchableUnit, ...]
-    storage: tuple[StorageUnitIdeal, ...]
+    storage: tuple[Storage, ...]
     hvdc: tuple[HVDCLink, ...]
     control: FrozenControlConfig
     df_load_p: pd.DataFrame
@@ -139,9 +139,9 @@ def _materialize_nondispatchable(
 
 def _materialize_storage(
     specifications: list[dict],
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     return tuple(
-        StorageUnitIdeal(
+        Storage(
             bus=specification["bus"],
             apparent_power_rating=specification[
                 "apparent_power_rating_mva"

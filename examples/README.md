@@ -640,7 +640,7 @@ step  AC window   battery MW    SoC MWh
 
 AC-OPF with a single battery storage unit on case9, T=3 time steps.
 
-Demonstrates StorageUnitIdeal with the AC formulation:
+Demonstrates Storage with the AC formulation:
   - Apparent power circle constraint (b^2 + b_q^2 <= S_max^2)
   - Reactive power capability for voltage support
   - State-of-charge dynamics across three time steps
@@ -693,7 +693,7 @@ Apparent power constraint verification (b^2 + b_q^2 <= S_max^2):
 
 Lossy DC OPF with a single battery storage unit on case9, T=3 time steps.
 
-Demonstrates StorageUnitIdeal with the lossy DC formulation:
+Demonstrates Storage with the lossy DC formulation:
   - Real power bound only: |b_t| <= S_max  (apparent power rating applied
     as real power limit; no reactive power in DC formulation)
   - State-of-charge dynamics across three time steps
@@ -757,7 +757,7 @@ Real power bound verification (|b_t| <= S_max):
 
 AC-OPF with a single battery storage unit on case9, T=24 time steps.
 
-Demonstrates StorageUnitIdeal with the AC formulation over a full 24-hour
+Demonstrates Storage with the AC formulation over a full 24-hour
 day with sinusoidal load variation (one complete period across 24 steps):
 
     scale(t) = 1.0 + 0.3 * sin(2*pi*t/24)
@@ -834,7 +834,7 @@ SoC bounds verification (0 <= soc <= capacity):
 
 Lossy DC OPF with a single battery storage unit on case9, T=24 time steps.
 
-Demonstrates StorageUnitIdeal with the lossy DC formulation over a full
+Demonstrates Storage with the lossy DC formulation over a full
 24-hour day with sinusoidal load variation (one complete period):
 
     scale(t) = 1.0 + 0.3 * sin(2*pi*t/24)

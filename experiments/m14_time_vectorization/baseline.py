@@ -14,7 +14,7 @@ from cvxopf import (
     Load,
     NondispatchableUnit,
     OPFBuild,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
 )
 from cvxopf.testcases import case9, case118
@@ -66,7 +66,7 @@ def build_baseline_fixture(
     active = pd.DataFrame(np.tile(ppc["bus"][:, 2], (horizon, 1)))
     reactive = pd.DataFrame(np.tile(ppc["bus"][:, 3], (horizon, 1)))
     infeasible = outcome == "infeasible"
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=5,
         apparent_power_rating=1.0 if infeasible else 10.0,
         capacity=100.0,

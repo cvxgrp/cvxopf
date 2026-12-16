@@ -24,7 +24,7 @@ from cvxopf._component_adapters import (
 )
 from cvxopf.hvdc import HVDCLink
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from cvxopf.testcases import case9
 
 
@@ -272,7 +272,7 @@ def test_storage_adapter_preserves_step_and_horizon_contributions(
     formulation, expected_variables
 ):
     _, preparation = _case_context(horizon_steps=2)
-    unit = StorageUnitIdeal(
+    unit = Storage(
         bus=1,
         apparent_power_rating=20.0,
         capacity=50.0,
@@ -346,7 +346,7 @@ def test_storage_adapter_preserves_step_and_horizon_contributions(
 
 def test_storage_adapter_t1_hard_terminal_policy_has_no_terminal_cost():
     _, preparation = _case_context(horizon_steps=1)
-    unit = StorageUnitIdeal(
+    unit = Storage(
         bus=1,
         apparent_power_rating=20.0,
         capacity=50.0,

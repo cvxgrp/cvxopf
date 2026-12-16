@@ -10,7 +10,7 @@ from cvxopf import (
     HVDCLink,
     HierarchicalPolicy,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     solve_hierarchical_opf,
 )
 from cvxopf import _hierarchical_solver
@@ -27,7 +27,7 @@ def _two_storage_inputs(*, horizon_steps: int = 3):
     inputs = _inputs(horizon_steps=horizon_steps)
     storage = (
         inputs.storage[0],
-        StorageUnitIdeal(
+        Storage(
             bus=5,
             apparent_power_rating=50.0,
             capacity=200.0,

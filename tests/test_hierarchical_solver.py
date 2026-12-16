@@ -16,7 +16,7 @@ from cvxopf import (
     HierarchicalSolveConfig,
     Load,
     OPFBuild,
-    StorageUnitIdeal,
+    Storage,
     build_opf,
     gen_from_matpower,
     solve_hierarchical_opf,
@@ -54,7 +54,7 @@ def _inputs(*, horizon_steps: int = 2) -> HierarchicalInputs:
         generators=tuple(gen_from_matpower(case["gen"], case["gencost"])),
         loads=loads,
         storage=(
-            StorageUnitIdeal(
+            Storage(
                 bus=7,
                 apparent_power_rating=125.0,
                 capacity=1_000.0,
@@ -204,7 +204,7 @@ def test_outer_audit_accepts_mixed_terminal_policy_fleet():
     inputs = _inputs(horizon_steps=1)
     storage = (
         inputs.storage[0],
-        StorageUnitIdeal(
+        Storage(
             bus=5,
             apparent_power_rating=50.0,
             capacity=200.0,

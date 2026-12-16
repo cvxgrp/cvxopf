@@ -10,7 +10,7 @@ import pandas as pd
 from cvxopf.problem import (
     DispatchableGenerator,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
 )
 
 
@@ -108,9 +108,9 @@ def make_storage(
     terminal_constraint: str | None = None,
     terminal_cost: str | None = None,
     terminal_weight: float | None = None,
-) -> StorageUnitIdeal:
+) -> Storage:
     """Return the provisional bus-7 battery with an explicit terminal policy."""
-    return StorageUnitIdeal(
+    return Storage(
         bus=STORAGE_BUS,
         apparent_power_rating=STORAGE_POWER_MVA,
         capacity=STORAGE_CAPACITY_MWH,

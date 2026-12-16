@@ -2,7 +2,7 @@
 """
 AC-OPF with a single battery storage unit on case9, T=3 time steps.
 
-Demonstrates StorageUnitIdeal with the AC formulation:
+Demonstrates Storage with the AC formulation:
   - Apparent power circle constraint (b^2 + b_q^2 <= S_max^2)
   - Reactive power capability for voltage support
   - State-of-charge dynamics across three time steps
@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf.testcases import case9
-from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+from cvxopf.problem import build_opf_multistep, Storage
 from cvxopf.results import extract_results
 
 
@@ -39,7 +39,7 @@ def main():
     T      = 3
 
     # Storage unit on bus 5 (0-based internal; external bus 5 in case9)
-    unit = StorageUnitIdeal(
+    unit = Storage(
         bus=5,
         apparent_power_rating=50.0,   # S_max = 50 MVA
         capacity=100.0,               # Q     = 100 MWh

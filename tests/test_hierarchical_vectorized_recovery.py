@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from cvxopf import (
-    HierarchicalPolicy, HierarchicalSolveConfig, LayerSolveConfig, StorageUnitIdeal,
+    HierarchicalPolicy, HierarchicalSolveConfig, LayerSolveConfig, Storage,
     solve_hierarchical_opf,
 )
 from cvxopf import _hierarchical_solver as controller
@@ -26,7 +26,7 @@ def _two_storage_inputs(horizon=5):
     inputs = _inputs(horizon_steps=horizon)
     # Deliberately non-sorted IDs and different initial states distinguish axes.
     first = replace(inputs.storage[0], device_id="z", initial_soc=420.0, terminal_soc=420.0)
-    second = StorageUnitIdeal(5, 30.0, 300.0, 120.0, device_id="a",
+    second = Storage(5, 30.0, 300.0, 120.0, device_id="a",
                               terminal_soc=120.0, terminal_constraint="equality")
     p, q = inputs.df_load_p.copy(), inputs.df_load_q.copy()
     for step in range(horizon):

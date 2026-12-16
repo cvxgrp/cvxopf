@@ -240,6 +240,8 @@ def transform_cost_coordinates(build: OPFBuild) -> tuple[OPFBuild, tuple[Coordin
         for coordinate in term.leaves:
             binding = _coordinate_binding(term, coordinate, len(bindings), build._cost_coordinate_delta)
             substitutions[id(coordinate.variable)] = cp.multiply(1. / binding.scale, binding.leaf)
+            # CVXPY flattens nested sums when combining component rates.
+            substitutions[id(coordinate.rate)] = binding.rate
             bindings.append(binding)
             rates.append(binding.rate)
         substitutions[id(term.rate)] = sum(rates[1:], start=rates[0])

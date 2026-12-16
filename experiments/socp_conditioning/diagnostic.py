@@ -25,7 +25,7 @@ import pandas as pd
 
 from cvxopf import (
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     audit_socp_relaxation,
     build_opf_multistep,
     extract_results,
@@ -265,7 +265,7 @@ def smoke_inputs():
         df_load_p=pd.DataFrame({u.device_id: [u.p_load_mw] * 3 for u in loads}),
         df_load_q=pd.DataFrame({u.device_id: [u.q_load_mvar] * 3 for u in loads}),
         storage=[
-            StorageUnitIdeal(
+            Storage(
                 bus=5,
                 apparent_power_rating=15,
                 capacity=20,

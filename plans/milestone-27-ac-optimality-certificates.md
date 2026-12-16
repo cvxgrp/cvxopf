@@ -294,7 +294,7 @@ $$
  (E_{t+1}-\rho E_t+\delta(\beta D_t-\alpha C_t)).
 $$
 
-For [lossy storage](../src/cvxopf/storage_lossy.py), use per-step
+For [lossy storage](../src/cvxopf/storage.py), use per-step
 retention $\rho$, charge efficiency $\alpha$ and reciprocal discharge
 efficiency $\beta$. At bus $i$, minimize the priced power term
 

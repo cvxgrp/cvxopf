@@ -10,7 +10,7 @@ import pytest
 from cvxopf.singlenode_dc_problem import _parse_singlenode_dc_case
 from cvxopf.problem import OPFOptions, build_opf, OPFBuild
 from cvxopf.testcases import case9, make_singlenode_case
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.results import extract_results
 from cvxopf.generator import DispatchableGenerator
@@ -175,7 +175,7 @@ class TestParseSinglenodeDcCase:
         assert d["source_nb"] == 9
 
     def test_device_metadata_uses_collapsed_internal_bus(self):
-        storage = StorageUnitIdeal(
+        storage = Storage(
             bus=5,
             apparent_power_rating=10.0,
             capacity=20.0,
@@ -252,7 +252,7 @@ class TestParseSinglenodeDcCase:
             )
         ]
         case = make_singlenode_case(100.0, single_gen)
-        storage = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0, 
+        storage = [Storage(bus=1, apparent_power_rating=50.0,
                                     capacity=100.0, initial_soc=50.0, aging_weight=0.0)]
         d = _parse_singlenode_dc_case(case, OPFOptions(), storage, 1.0, None)
         assert "ns" in d
@@ -436,7 +436,7 @@ class TestSinglenodeDcSingleFromMakeSinglenodeCase:
 class TestSinglenodeDcSingleStorage:
     """Step 3: Single-step with a storage unit."""
 
-    STORAGE = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+    STORAGE = [Storage(bus=1, apparent_power_rating=50.0,
                                 capacity=100.0, initial_soc=50.0,
                                 aging_weight=0.0)]
 
@@ -591,7 +591,7 @@ class TestSinglenodeDcPublicAPI:
         assert isinstance(build, OPFBuild)
 
     def test_storage_unit_ideal_importable_from_cvxopf(self):
-        from cvxopf import StorageUnitIdeal  # noqa: F401
+        from cvxopf import Storage  # noqa: F401
 
     def test_nondispatchable_unit_importable_from_cvxopf(self):
         from cvxopf import NondispatchableUnit  # noqa: F401

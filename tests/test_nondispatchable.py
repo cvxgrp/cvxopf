@@ -843,9 +843,9 @@ class TestNondispatchableWithStorage:
     """Test both features coexist correctly."""
 
     def test_ac_single_both_solves_optimal(self):
-        from cvxopf import StorageUnitIdeal
+        from cvxopf import Storage
         
-        storage_unit = StorageUnitIdeal(
+        storage_unit = Storage(
             bus=7, apparent_power_rating=50.0, capacity=100.0,
             initial_soc=50.0, aging_weight=1e-2
         )
@@ -859,9 +859,9 @@ class TestNondispatchableWithStorage:
         assert "b" in results
 
     def test_dc_single_both_solves_optimal(self):
-        from cvxopf import StorageUnitIdeal
+        from cvxopf import Storage
         
-        storage_unit = StorageUnitIdeal(
+        storage_unit = Storage(
             bus=7, apparent_power_rating=50.0, capacity=100.0,
             initial_soc=50.0, aging_weight=1e-2
         )
@@ -875,9 +875,9 @@ class TestNondispatchableWithStorage:
         assert "b" in results
 
     def test_ac_single_both_p_nd_and_b_in_results(self):
-        from cvxopf import StorageUnitIdeal
+        from cvxopf import Storage
         
-        storage_unit = StorageUnitIdeal(
+        storage_unit = Storage(
             bus=7, apparent_power_rating=50.0, capacity=100.0,
             initial_soc=50.0, aging_weight=1e-2
         )
@@ -890,9 +890,9 @@ class TestNondispatchableWithStorage:
         assert "b" in results
 
     def test_ac_multistep_both_solves_optimal(self):
-        from cvxopf import StorageUnitIdeal
+        from cvxopf import Storage
         
-        storage_unit = StorageUnitIdeal(
+        storage_unit = Storage(
             bus=7, apparent_power_rating=50.0, capacity=100.0,
             initial_soc=50.0, aging_weight=1e-2
         )

@@ -1,9 +1,10 @@
 """Check the physical inequality directly, without solving or repairing."""
 
 import argparse
-from dataclasses import asdict
 from fractions import Fraction as F
 from pathlib import Path
+
+from tests.socp_matched import digest
 
 from ...az_certificate import run as lab
 from .. import fixtures, transfer
@@ -37,7 +38,7 @@ def compact(root):
         records.append(
             dict(
                 name=a.name,
-                inputs=transfer.fingerprint(asdict(a)),
+                inputs=digest(a),
                 graph=row["graph"],
                 eta=values,
                 lower=info["sparse"]["lower"],
@@ -54,9 +55,7 @@ def compact(root):
 
 
 def direct_check(a, record):
-    assert record["name"] == a.name and record["inputs"] == transfer.fingerprint(
-        asdict(a)
-    )
+    assert record["name"] == a.name and record["inputs"] == digest(a)
     K = transfer.extract(*transfer.native(a))
     assert record["graph"] == transfer.fingerprint(K)
     _, rows, L, _ = transfer.align(a, K)

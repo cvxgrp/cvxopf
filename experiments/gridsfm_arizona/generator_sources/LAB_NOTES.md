@@ -212,7 +212,7 @@ was out.
   and a water inventory; forcing a battery-like cycle alone is not enough.
 - **Converter limits and shared sites.** CVXOPF already offers apparent
   power disks for [nondispatchable units](../../../src/cvxopf/nondispatchable.py)
-  and [lossy storage](../../../src/cvxopf/storage_lossy.py). The Arizona
+  and [lossy storage](../../../src/cvxopf/storage.py). The Arizona
   case inherits generator rectangles instead. Separate real charge and
   discharge ratings from inverter MVA, specify nighttime Q availability
   and allow a shared export limit across colocated assets. Verify the

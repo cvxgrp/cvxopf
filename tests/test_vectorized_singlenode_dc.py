@@ -13,7 +13,7 @@ from cvxopf.generator import DispatchableGenerator
 from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from cvxopf.testcases import case9, make_singlenode_case
 import cvxopf.singlenode_dc_problem as singlenode_module
 
@@ -70,7 +70,7 @@ def test_imported_loads_match_and_single_node_axis_is_preserved(T):
 
 def test_t1_matches_single_step_with_devices_and_boundary_state():
     kwargs = dict(
-        storage=[StorageUnitIdeal(bus=7, apparent_power_rating=30, capacity=80,
+        storage=[Storage(bus=7, apparent_power_rating=30, capacity=80,
                                   initial_soc=40, terminal_soc=35,
                                   terminal_cost='quadratic', terminal_weight=.05)],
         nondispatchable=[NondispatchableUnit(bus=5, p_available=20, apparent_power_rating=25)],
@@ -105,7 +105,7 @@ def test_components_terminal_policies_and_independent_costs(policy, terminal_cos
         df_load_p=pd.DataFrame({'b': [80, 80, 80], 'a': [10, 180, 30]}),
         df_load_q=pd.DataFrame({'b': [8, 8, 8], 'a': [1, 18, 3]}),
         generators=[DispatchableGenerator(bus=3, p_max_mw=120, cost_coeffs=(7, 2, .1))],
-        storage=[StorageUnitIdeal(bus=9, apparent_power_rating=20, capacity=50,
+        storage=[Storage(bus=9, apparent_power_rating=20, capacity=50,
                     initial_soc=25, aging_weight=.01, device_id='battery',
                     terminal_soc=25 if policy else None, **policy)],
         nondispatchable=[NondispatchableUnit(bus=1, p_available=10,

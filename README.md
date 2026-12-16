@@ -223,8 +223,8 @@ if results["soc"] is not None:
 
 `delta` is the interval duration in hours. Total cost integrates operating
 cost rates over time and adds end-of-horizon costs once. Storage power is
-positive for discharge; extracted multistep arrays have time along the first
-axis. Device IDs match renewable, load and HVDC time-series columns to the
+positive for discharge. Every battery uses the same result keys. Columns of
+`b` and `soc` follow the order of `storage=`, including fleets with mixed efficiencies. Device IDs match renewable, load and HVDC time-series columns to the
 correct devices. See [final-energy constraints and penalties](docs/modeling.md#battery-storage-example),
 [time-series and variable layouts](docs/modeling.md#multi-step-example), and
 [objective units](docs/modeling.md#objective-units-and-time-discretization).

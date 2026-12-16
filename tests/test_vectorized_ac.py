@@ -10,7 +10,7 @@ from cvxopf.generator import DispatchableGenerator
 from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from cvxopf.testcases import case9
 from cvxopf.network import make_branch_admittance, reindex_case_to_consecutive
 from cvxopf._hierarchical_solver import _complete_start, _assign_start
@@ -118,7 +118,7 @@ def test_devices_terminal_policy_shedding_identity_and_costs(policy):
         df_load_q=pd.DataFrame({'b': [5, 5, 5], 'a': [1, 18, 3]}),
         generators=[DispatchableGenerator(bus=3, p_max_mw=120, q_min_mvar=-200,
                     q_max_mvar=200, cost_coeffs=(7, 2, .1))],
-        storage=[StorageUnitIdeal(bus=9, apparent_power_rating=20, capacity=50,
+        storage=[Storage(bus=9, apparent_power_rating=20, capacity=50,
                     initial_soc=25, aging_weight=.01, device_id='battery',
                     terminal_soc=25 if policy else None, **policy)],
         nondispatchable=[NondispatchableUnit(bus=1, p_available=10,

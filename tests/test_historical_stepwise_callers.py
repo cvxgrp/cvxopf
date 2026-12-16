@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import NondispatchableUnit, StorageUnitIdeal
+from cvxopf import NondispatchableUnit, Storage
 from cvxopf.testcases import case9
 from experiments.battery_terminal import problem_setup
 from experiments.battery_terminal.subset_study import _assign_dc_restriction
@@ -24,7 +24,7 @@ def _battery_build(builder, horizon):
         df_Q=pd.DataFrame(np.tile(case["bus"][:, 3], (horizon, 1))),
         df_nd=pd.DataFrame({"nd": [10.0] * horizon}),
     )
-    return builder(prepared, scenario, StorageUnitIdeal(1, 150.0, 1000.0, 500.0))
+    return builder(prepared, scenario, Storage(1, 150.0, 1000.0, 500.0))
 
 
 @pytest.mark.parametrize("builder", [

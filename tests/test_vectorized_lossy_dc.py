@@ -14,7 +14,7 @@ import cvxopf.hvdc as hvdc_module
 import cvxopf.load as load_module
 from cvxopf import (
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     build_opf,
     build_opf_multistep,
     extract_results,
@@ -377,7 +377,7 @@ def _component_inputs(steps: int) -> dict[str, Any]:
         ),
     ]
     storage = [
-        StorageUnitIdeal(
+        Storage(
             bus=6,
             apparent_power_rating=20.0,
             capacity=50.0,
@@ -580,7 +580,7 @@ def test_storage_terminal_modes_match(
 ):
     delta = 0.5
     storage = [
-        StorageUnitIdeal(
+        Storage(
             bus=6,
             apparent_power_rating=10.0,
             capacity=40.0,

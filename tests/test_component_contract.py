@@ -13,7 +13,7 @@ from cvxopf import (
     HVDCLink,
     Load,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
 )
 from cvxopf import generator, hvdc, load, nondispatchable, storage
 from cvxopf import _component_adapters as component_adapters
@@ -43,7 +43,7 @@ def test_all_component_injection_methods_return_fixed_three_tuple():
     generator_ac = generator.ac_injections([gen], pg, qg, ext_to_int)
     generator_dc = generator.dc_injections([gen], pg, ext_to_int)
 
-    store = StorageUnitIdeal(
+    store = Storage(
         bus=1,
         apparent_power_rating=10.0,
         capacity=20.0,
@@ -116,7 +116,7 @@ def test_device_preparation_helpers_return_existing_flat_contract():
     } <= set(gen_data)
     np.testing.assert_array_equal(gen_data["Cg"], [[1.0], [0.0]])
 
-    store = StorageUnitIdeal(2, 10.0, 20.0, 5.0)
+    store = Storage(2, 10.0, 20.0, 5.0)
     storage_data = storage._prepare_data(
         [store], 2, ext_to_int, ext_bus_ids
     )
@@ -156,13 +156,13 @@ def test_device_metadata_publication_is_device_owned():
     )
 
     storage_data = storage._prepare_data(
-        [StorageUnitIdeal(1, 10.0, 20.0, 5.0)],
+        [Storage(1, 10.0, 20.0, 5.0)],
         2,
         ext_to_int,
         ext_bus_ids,
     )
     storage_data["storage_delta"] = 1.0
-    assert set(storage._build_metadata(storage_data)) == {
+    assert set(storage_data) == {
         "ns", "Cs", "storage_bus", "storage_apparent_power_rating",
         "storage_capacity", "storage_initial_soc", "storage_device_ids",
         "storage_device_id_is_explicit", "storage_delta",
@@ -215,7 +215,7 @@ def test_dc_injections_use_supplied_prepared_incidence():
     pg.value = np.array([0.3])
     np.testing.assert_allclose(gen_inj.value, [0.0, 0.3])
 
-    store = StorageUnitIdeal(1, 10.0, 20.0, 5.0)
+    store = Storage(1, 10.0, 20.0, 5.0)
     b = cp.Variable(1)
     storage_inj, _, storage_scale = storage.dc_injections(
         [store], b, ext_to_int, incidence=routed_to_bus_two
@@ -331,7 +331,7 @@ def test_builders_compose_storage_horizon_hooks_once(
     coupling_calls = []
     terminal_cost_calls = []
 
-    def coupling_spy(units, b_list, soc_list, delta=1.0):
+    def coupling_spy(units, b_list, soc_list, delta=1.0, **kwargs):
         coupling_calls.append((units, b_list, soc_list, delta))
         return []
 
@@ -344,7 +344,7 @@ def test_builders_compose_storage_horizon_hooks_once(
 
     case = case9()
     units = [
-        StorageUnitIdeal(
+        Storage(
             bus=5,
             apparent_power_rating=10.0,
             capacity=20.0,

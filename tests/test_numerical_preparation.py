@@ -14,11 +14,10 @@ from cvxopf import (
     build_opf_multistep,
     gen_from_matpower,
     NondispatchableUnit,
-    StorageUnitIdeal,
-    StorageUnitLossy,
+    Storage,
     Load,
 )
-from cvxopf import nondispatchable, storage, storage_lossy
+from cvxopf import nondispatchable, storage
 from cvxopf._numerical_preparation import (
     emit_exact_box,
 )
@@ -36,7 +35,7 @@ ASSEMBLIES = ("single", "stepwise", "vectorized")
 
 
 def _lossy_unit(rating=10.):
-    return StorageUnitLossy(bus=5, apparent_power_rating=rating, capacity=40.,
+    return Storage(bus=5, apparent_power_rating=rating, capacity=40.,
                             initial_soc=20., charge_efficiency=.95,
                             discharge_efficiency=.9, self_discharge_per_month=.01)
 
@@ -123,7 +122,7 @@ def _fleet():
         ),
     ]
     batteries = [
-        StorageUnitIdeal(
+        Storage(
             bus=5,
             apparent_power_rating=10,
             capacity=40,
@@ -134,14 +133,13 @@ def _fleet():
     return case, generators, nd, batteries
 
 
-def _build(formulation, assembly, policy, lossy_storage=None):
+def _build(formulation, assembly, policy, extra_storage=None):
     case, generators, nd, batteries = _fleet()
     kwargs = dict(
         formulation=formulation,
         generators=generators,
         nondispatchable=nd,
-        storage=batteries,
-        lossy_storage=lossy_storage,
+        storage=[*batteries, *(extra_storage or ())],
         loads=[Load(bus=5, p_load_mw=10, q_load_mvar=2, device_id="load")],
         options=OPFOptions(numerical_preparation=policy),
     )
@@ -361,7 +359,7 @@ def test_normalized_device_region_and_physical_units(component, vectorized, use_
         ]
         if component == "nd"
         else [
-            StorageUnitIdeal(
+            Storage(
                 bus=1, apparent_power_rating=s, capacity=40, initial_soc=20
             )
             for s in ratings
@@ -415,10 +413,16 @@ def test_normalized_soc_has_no_norm_epigraph(module, shape):
 def test_lossy_normalized_net_region_and_direct_cones(shape, use_soc):
     units = [_lossy_unit(s) for s in (10., 1000.)]
     charge, discharge, reactive, soc = (cp.Variable(shape) for _ in range(4))
-    original = storage_lossy.operating_constraints(units, charge, discharge, soc, reactive)
-    prepared = storage_lossy.operating_constraints(
-        units, charge, discharge, soc, reactive, normalize_limits=True, use_soc=use_soc
-    )
+    net = discharge - charge
+    if len(shape) == 2:
+        energy = cp.Variable((shape[0], shape[1] + 1))
+        energy.value = np.full(energy.shape, 20.)
+        operating = storage.vectorized_ac_operating_constraints
+    else:
+        energy = soc
+        operating = storage.ac_operating_constraints
+    original = operating(units, net, reactive, energy)
+    prepared = operating(units, net, reactive, energy, normalize_limits=True, use_soc=use_soc)
     assert all(c.is_dcp() for c in prepared)
     radii = np.array([10., 1000.]).reshape((2,) + (1,) * (len(shape)-1))
     soc.value = np.full(shape, 20.)
@@ -432,7 +436,7 @@ def test_lossy_normalized_net_region_and_direct_cones(shape, use_soc):
             for constraints in (original, prepared):
                 assert all(np.max(c.violation()) < 1e-8 for c in constraints) == feasible
     if use_soc:
-        cone = prepared[-1]
+        cone = prepared[0]
         assert isinstance(cone, cp.constraints.second_order.SOC)
         data, _, _ = cp.Problem(cp.Minimize(0), [cone]).get_problem_data(cp.CLARABEL)
         assert data["A"].shape == (3*charge.size, 3*charge.size)
@@ -446,13 +450,14 @@ def test_lossy_normalized_net_region_and_direct_cones(shape, use_soc):
 def test_lossy_adapter_forwards_only_enabled_capability_options(
     monkeypatch, formulation, assembly, enabled
 ):
-    original, calls = storage_lossy.operating_constraints, []
+    name = ("vectorized_ac_operating_constraints" if assembly == "vectorized" else "ac_operating_constraints")
+    original, calls = getattr(storage, name), []
 
     def capture(*args, **kwargs):
         calls.append(kwargs)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(storage_lossy, "operating_constraints", capture)
+    monkeypatch.setattr(storage, name, capture)
     _build(formulation, assembly, NumericalPreparation(normalize_device_limits=enabled),
            [_lossy_unit()])
     assert calls and all(options == (

@@ -15,7 +15,7 @@ from pathlib import Path
 
 from cvxopf.testcases import case9, case14, make_singlenode_case
 from cvxopf.problem import (
-    build_opf, build_opf_multistep, OPFBuild, StorageUnitIdeal,
+    build_opf, build_opf_multistep, OPFBuild, Storage,
 )
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.results import extract_results
@@ -169,7 +169,7 @@ class TestSinglenodeDcExtractResultsDispatch:
 
 class TestSinglenodeDcStorageIntegration:
 
-    STORAGE = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+    STORAGE = [Storage(bus=1, apparent_power_rating=50.0,
                                 capacity=100.0, initial_soc=50.0,
                                 aging_weight=0.0)]
     ND = [
@@ -233,7 +233,7 @@ class TestSinglenodeDcStorageIntegration:
         assert np.allclose(r["p_nd"][:, 0], [40.0, 30.0], atol=VAL_ATOL)
 
     def test_fully_charged_storage_cannot_charge(self):
-        storage = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage = [Storage(bus=1, apparent_power_rating=50.0,
                                     capacity=100.0, initial_soc=100.0,
                                     aging_weight=0.0)]
         _, r = _solve_singlenode(make_singlenode_case(100.0, SIMPLE_GENS),
@@ -241,7 +241,7 @@ class TestSinglenodeDcStorageIntegration:
         assert r["b"][0] >= -VAL_ATOL
 
     def test_fully_discharged_storage_cannot_discharge(self):
-        storage = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage = [Storage(bus=1, apparent_power_rating=50.0,
                                     capacity=100.0, initial_soc=0.0,
                                     aging_weight=0.0)]
         _, r = _solve_singlenode(make_singlenode_case(100.0, SIMPLE_GENS),
@@ -253,10 +253,10 @@ class TestSinglenodeDcStorageIntegration:
         df_Q = pd.DataFrame(np.zeros((3, 1)))
         case = make_singlenode_case(200.0, SIMPLE_GENS)
 
-        storage_free = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage_free = [Storage(bus=1, apparent_power_rating=50.0,
                                          capacity=100.0, initial_soc=50.0,
                                          aging_weight=0.0)]
-        storage_aged = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage_aged = [Storage(bus=1, apparent_power_rating=50.0,
                                          capacity=100.0, initial_soc=50.0,
                                          aging_weight=5.0)]
         _, r_free = _solve_singlenode_multistep(case, df_P, df_Q, 3,
@@ -292,7 +292,7 @@ class TestSinglenodeDcLongHorizon:
 
     def test_T24_with_storage_solves_optimal(self):
         df_P, df_Q = self._sinusoidal_dfs(24)
-        storage = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage = [Storage(bus=1, apparent_power_rating=50.0,
                                     capacity=100.0, initial_soc=50.0,
                                     aging_weight=0.0)]
         _, r = _solve_singlenode_multistep(case9(), df_P, df_Q, 24,
@@ -301,7 +301,7 @@ class TestSinglenodeDcLongHorizon:
 
     def test_T24_soc_within_capacity_all_steps(self):
         df_P, df_Q = self._sinusoidal_dfs(24)
-        storage = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+        storage = [Storage(bus=1, apparent_power_rating=50.0,
                                     capacity=100.0, initial_soc=50.0,
                                     aging_weight=0.0)]
         _, r = _solve_singlenode_multistep(case9(), df_P, df_Q, 24,

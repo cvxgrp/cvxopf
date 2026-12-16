@@ -5,7 +5,7 @@ is deliberately conservative, and unsupported caller coupling is rejected.
 """
 
 from copy import deepcopy
-from dataclasses import asdict, is_dataclass
+from dataclasses import fields, is_dataclass
 from datetime import date, datetime
 import hashlib
 import json
@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf import (
-    HVDCLink, Load, NondispatchableUnit, OPFOptions, StorageUnitIdeal,
+    HVDCLink, Load, NondispatchableUnit, OPFOptions, Storage,
     audit_socp_relaxation, build_opf, build_opf_multistep, extract_results,
     recover_socp_voltage,
 )
@@ -39,7 +39,12 @@ def json_value(value):
         return dict(columns=json_value(value.columns.tolist()),
                     index=json_value(value.index.tolist()), values=json_value(value.to_numpy()))
     if is_dataclass(value):
-        return json_value(asdict(value))
+        record = {field.name: json_value(getattr(value, field.name)) for field in fields(value)}
+        if isinstance(value, Storage) and not value.has_losses:
+            # These neutral defaults were implicit in the archived ideal-battery fixtures.
+            for name in ("charge_efficiency", "discharge_efficiency", "self_discharge_per_month"):
+                del record[name]
+        return record
     if isinstance(value, np.ndarray):
         return json_value(value.tolist())
     if isinstance(value, np.generic):
@@ -68,10 +73,10 @@ def fixture(name):
         T=3, temporal_assembly=name.removeprefix("mixed_"), delta=.5,
         options=OPFOptions(enforce_vset=True),
         storage=[
-            StorageUnitIdeal(bus=2, apparent_power_rating=12, capacity=12,
+            Storage(bus=2, apparent_power_rating=12, capacity=12,
                 initial_soc=6, terminal_soc=6, terminal_constraint="equality",
                 aging_weight=.1, device_id="hard"),
-            StorageUnitIdeal(bus=2, apparent_power_rating=3, capacity=4,
+            Storage(bus=2, apparent_power_rating=3, capacity=4,
                 initial_soc=2, terminal_soc=3, terminal_cost="quadratic",
                 terminal_weight=7, aging_weight=.1, device_id="soft"),
         ],
