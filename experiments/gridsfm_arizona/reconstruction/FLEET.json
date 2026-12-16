@@ -1,0 +1,201 @@
+{
+  "source_sha256": {
+    "battery_sources/eia8602024.zip": "0aaae04812cd4ab87a3e346bdf93848a3cc15053fd4dc2a4cf82d2aeac95f12b",
+    "generator_sources/f923_2024.zip": "272055f2d748f6486fc3076abd5a40ec736dbff45458bdb4c895761278c50f2b"
+  },
+  "csv_sha256": {
+    "components.csv": "1b310d62ba14265e0a5d8bd1d9973535d4c7a68f8e1fc55c3cf9345adb56b865",
+    "owners.csv": "2bae79f7de589d365b2b12ccce579473d0fc405e695a589428716846c7f53d76",
+    "by_sheet.csv": "110b9a583088700fe8553e4331942f0e65abaa280b255c5ceddfb071345f84d5",
+    "by_technology.csv": "78f4d38a6b2f0a381db46c800dc5742cd2523c35ebe881417dbe1fd44a84617f",
+    "by_county.csv": "b72202fb34581b87a463bb6b02eee72d600e0aa95b3c73bda28c8d526b7baa30",
+    "by_plant.csv": "774dde37da6488016724a0649371e453a8d604b14f5ce750c63e336fd1503f3b",
+    "blocks.csv": "0fa4eed70321eb9a0bea1ce223c5cbbd9601f2514bdc4cfc80e7bd229967dc4b",
+    "page1.csv": "95133e5bd1006feed16667a8463c157c7d4bbaff69a99c9af8be3dae7802a78f",
+    "page4.csv": "91b25832d5d7c87734867504f00780ab8d9224ecec64e9b5f7c23688448b286e",
+    "production_check.csv": "a7bfcbb1ee876288c2921c75f466d79916268a9a7a8973f5f4d86d4564776029"
+  },
+  "source": [
+    {
+      "sheet": "Operable",
+      "components": 408,
+      "plants": 173,
+      "nameplate_mw": 36344.9,
+      "summer_mw": 32876.5
+    },
+    {
+      "sheet": "Proposed",
+      "components": 86,
+      "plants": 52,
+      "nameplate_mw": 17521.4,
+      "summer_mw": 17502.1
+    },
+    {
+      "sheet": "Retired and Canceled",
+      "components": 58,
+      "plants": 23,
+      "nameplate_mw": 7710.9,
+      "summer_mw": 7169.3
+    }
+  ],
+  "disposition": [
+    {
+      "disposition": "individual",
+      "components": 326,
+      "plants": 151,
+      "nameplate_mw": 23774.6,
+      "summer_mw": 21840.5
+    },
+    {
+      "disposition": "aggregate",
+      "components": 56,
+      "plants": 16,
+      "nameplate_mw": 10957.2,
+      "summer_mw": 9493.1
+    },
+    {
+      "disposition": "unresolved",
+      "components": 20,
+      "plants": 10,
+      "nameplate_mw": 687.1,
+      "summer_mw": 616.9
+    },
+    {
+      "disposition": "excluded",
+      "components": 150,
+      "plants": 78,
+      "nameplate_mw": 26158.3,
+      "summer_mw": 25597.4
+    }
+  ],
+  "reference": [
+    {
+      "july_scope": "operating",
+      "components": 382,
+      "plants": 163,
+      "nameplate_mw": 34731.8,
+      "summer_mw": 31333.6
+    },
+    {
+      "july_scope": "unresolved",
+      "components": 20,
+      "plants": 10,
+      "nameplate_mw": 687.1,
+      "summer_mw": 616.9
+    },
+    {
+      "july_scope": "excluded",
+      "components": 150,
+      "plants": 78,
+      "nameplate_mw": 26158.3,
+      "summer_mw": 25597.4
+    }
+  ],
+  "page1_july": [
+    {
+      "geography": "plant",
+      "prime_mover": "HY",
+      "rows": 9,
+      "missing": 0,
+      "numeric_net_mwh": 502850.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "ST",
+      "rows": 22,
+      "missing": 0,
+      "numeric_net_mwh": 4502236.998
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "GT",
+      "rows": 28,
+      "missing": 1,
+      "numeric_net_mwh": 225631.297
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "CA",
+      "rows": 17,
+      "missing": 0,
+      "numeric_net_mwh": 2234007.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "CS",
+      "rows": 5,
+      "missing": 0,
+      "numeric_net_mwh": 256361.96
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "CT",
+      "rows": 18,
+      "missing": 0,
+      "numeric_net_mwh": 3385110.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "IC",
+      "rows": 4,
+      "missing": 0,
+      "numeric_net_mwh": 73340.066
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "BA",
+      "rows": 32,
+      "missing": 3,
+      "numeric_net_mwh": -26016.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "PV",
+      "rows": 107,
+      "missing": 4,
+      "numeric_net_mwh": 1087047.91
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "PS",
+      "rows": 3,
+      "missing": 0,
+      "numeric_net_mwh": 37896.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "CP",
+      "rows": 1,
+      "missing": 0,
+      "numeric_net_mwh": 90026.0
+    },
+    {
+      "geography": "plant",
+      "prime_mover": "WT",
+      "rows": 9,
+      "missing": 0,
+      "numeric_net_mwh": 217657.0
+    },
+    {
+      "geography": "state_increment",
+      "prime_mover": "BA",
+      "rows": 2,
+      "missing": 1,
+      "numeric_net_mwh": 0.0
+    },
+    {
+      "geography": "state_increment",
+      "prime_mover": "CS",
+      "rows": 1,
+      "missing": 1,
+      "numeric_net_mwh": null
+    },
+    {
+      "geography": "state_increment",
+      "prime_mover": "PV",
+      "rows": 2,
+      "missing": 0,
+      "numeric_net_mwh": 34075.505
+    }
+  ]
+}

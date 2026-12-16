@@ -1,0 +1,151 @@
+plant,unit,name,status,start,july,mover,nameplate_mw,summer_mw,dc_mw,old_gen,sector,net_meter,net_meter_dc_mw,virtual_net_meter,reported_930a,nameplate_pf,single_axis,dual_axis,fixed,bifacial,east_west,azimuth,tilt,solar_row,generator_row
+141,PV-3,Agua Fria,OP,2001-06,in_scope,PV,0.2,0.2,0.3,,Electric Utility,N,,N,SRP,,Y,,,,,180,33.4,3,308
+8223,SGSS,Springerville,OP,2001-05,in_scope,PV,3.7,3.7,4.6,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,34,8259
+8223,SGSS1,Springerville,OP,2010-12,in_scope,PV,1.4,1.6,1.8,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,35,8260
+8223,WMS,Springerville,OP,2014-12,in_scope,PV,8.3,8.5,10,,Electric Utility,N,,N,TEPC,,Y,,N,,,180,25,36,8261
+56228,PV1,Prescott Airport,OP,2002-10,in_scope,PV,3,3,3.4,,Electric Utility,N,,N,AZPS,,Y,,,,,30,30,59,13050
+56812,GEN 1,Solana Generating Station,OP,2013-10,in_scope,CP,140,147.8,,14,IPP Non-CHP,N,,N,AZPS,0.9,Y,,,,,,,82,14141
+56812,GEN2,Solana Generating Station,OP,2013-10,in_scope,CP,140,147.8,,,IPP Non-CHP,N,,N,AZPS,0.9,Y,,,,,,,83,14142
+57318,1,"Poseidon Solar, LLC",OP,2011-12,in_scope,PV,20,20,23.7,,IPP Non-CHP,N,,N,,,Y,,,,,0,0,182,14861
+57324,PV1,Luke Solar,OP,2015-06,in_scope,PV,11.2,11.2,15.6,,Electric Utility,N,,N,AZPS,,Y,,,,,180,,184,14866
+57373,AGU1,Agua Caliente Solar Project,OP,2012-05,in_scope,PV,90.7,90.7,116.3,,IPP Non-CHP,N,,N,CISO,,,,Y,,,195,15,205,14928
+57373,AGU2,Agua Caliente Solar Project,OP,2012-12,in_scope,PV,136,136,141.6,,IPP Non-CHP,N,,N,CISO,,,,Y,,,195,15,206,14929
+57373,AGU3,Agua Caliente Solar Project,OP,2014-02,in_scope,PV,121,121,140.7,,IPP Non-CHP,N,,N,CISO,,,,Y,,,195,15,207,14930
+57392,UATP1,UASTP I,OP,2010-12,in_scope,PV,1.2,1.5,1.6,,Electric Utility,N,,N,TEPC,,Y,,N,,,180,25,216,14948
+57524,1,Roger Road WWTP,OP,2010-08,in_scope,PV,1.1,0.9,1.1,,IPP Non-CHP,Y,1,N,TEPC,,Y,,,,,0,0,271,15126
+57556,1,La Senita,OP,2011-11,in_scope,PV,1,1,1.2,,Electric Utility,N,,N,TEPC,,Y,,N,,,180,25,274,15141
+57560,PV1,Chino Valley Solar,OP,2012-12,in_scope,PV,19,19,21,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,276,15146
+57561,PV1,Cotton Center Solar Hybrid,OP,2011-11,in_scope,PV,17,17,21,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,277,15148
+57562,PV1,Paloma Solar Hybrid,OP,2011-09,in_scope,PV,17,17,22.5,,Electric Utility,N,,N,AZPS,,N,,Y,,,190,25,278,15150
+57563,PV1,Hyder Solar Hybrid,OP,2011-11,in_scope,PV,17,17,18.8,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,279,15152
+57563,PV2,Hyder Solar Hybrid,OP,2012-02,in_scope,PV,15,14,20.8,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,280,15153
+57657,1,Avra Valley Solar,OP,2013-01,in_scope,PV,25,25,26.5,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,180,0,306,15256
+57673,1,Macys Goodyear,OP,2010-12,in_scope,PV,3.1,3.1,3.5,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,7,320,15295
+57680,AVSE1,Arlington Valley Solar Energy II,OP,2013-04,in_scope,PV,19,18.5,26.1,,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,90,,324,15301
+57680,AVSE2,Arlington Valley Solar Energy II,OP,2013-04,in_scope,PV,28,27.3,38.5,78,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,90,,325,15302
+57680,AVSE3,Arlington Valley Solar Energy II,OP,2013-05,in_scope,PV,28,27.3,38.4,,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,90,,326,15303
+57680,AVSE4,Arlington Valley Solar Energy II,OP,2013-08,in_scope,PV,26,25,33.5,,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,90,,327,15304
+57680,AVSE5,Arlington Valley Solar Energy II,OP,2013-08,in_scope,PV,28,27.3,38.4,,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,90,,328,15305
+57707,1,Mesquite Solar 1,OP,2011-11,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,341,15334
+57707,10,Mesquite Solar 1,OP,2012-10,in_scope,PV,12,12,15.2,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,342,15335
+57707,11,Mesquite Solar 1,OP,2012-10,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,343,15336
+57707,12,Mesquite Solar 1,OP,2012-12,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,344,15337
+57707,2,Mesquite Solar 1,OP,2012-01,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,345,15338
+57707,3,Mesquite Solar 1,OP,2011-12,in_scope,PV,10,10,14.1,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,346,15339
+57707,4,Mesquite Solar 1,OP,2012-05,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,347,15340
+57707,5,Mesquite Solar 1,OP,2012-06,in_scope,PV,16,16,22.5,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,348,15341
+57707,6,Mesquite Solar 1,OP,2012-08,in_scope,PV,8,8,11.3,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,349,15342
+57707,7,Mesquite Solar 1,OP,2012-09,in_scope,PV,16,16,21.9,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,350,15343
+57707,8,Mesquite Solar 1,OP,2012-10,in_scope,PV,12,12,15.6,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,351,15344
+57707,9,Mesquite Solar 1,OP,2012-10,in_scope,PV,16,16,22,,IPP Non-CHP,N,,N,CISO,,,,Y,,,180,20,352,15345
+57765,SFC,Arizona Western College PV,OP,2011-11,in_scope,PV,1,1,1.3,,IPP Non-CHP,N,,N,AZPS,,,Y,,,,,,377,15396
+57765,SHP,Arizona Western College PV,OP,2011-11,in_scope,PV,0.9,0.9,1,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,5,378,15397
+57765,SOLEG,Arizona Western College PV,OP,2015-04,in_scope,PV,1,1,1.3,,IPP Non-CHP,N,,N,AZPS,,,,Y,,,180,16,379,15398
+57765,STE,Arizona Western College PV,OP,2011-11,in_scope,PV,0.9,0.9,1,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,5,380,15399
+57765,SWD,Arizona Western College PV,OP,2011-11,in_scope,PV,0.9,0.9,1,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,5,381,15400
+57775,PV,Kingman 1,OP,2011-09,in_scope,PV,0.5,0.5,1,,IPP Non-CHP,Y,0.5,N,AZPS,,Y,,,,N,90,,385,15409
+57790,1,RE Bagdad Solar I LLC,OP,2011-12,in_scope,PV,14.9,14.9,16.6,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,,396,15427
+57795,1,RE Ajo 1 LLC,OP,2011-08,in_scope,PV,4.5,4.5,5,32,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,,397,15433
+57883,GEN1,Queen Creek Solar Farm,OP,2012-10,in_scope,PV,19,18.6,25.2,,IPP Non-CHP,N,,N,SRP,1,Y,,,,,90,,439,15556
+57930,UAST,FRB Solar Farm,OP,2011-04,in_scope,PV,1.9,1.9,2,,IPP Non-CHP,N,,N,TEPC,,,Y,,,,,,445,15624
+57997,PV1,Foothills Solar Plant Hybrid,OP,2013-03,in_scope,PV,18,18,25,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,474,15708
+57997,PV2,Foothills Solar Plant Hybrid,OP,2013-12,in_scope,PV,20,20,27,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,475,15709
+58037,PV1,Buckeye Union HS District 201,OP,2011-12,in_scope,PV,3.3,3.3,4.3,,IPP Non-CHP,Y,4.3,N,AZPS,,,,Y,,,180,8,503,15768
+58042,1,Black Mountain Solar LLC,OP,2012-12,in_scope,PV,9,9,10,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,180,,507,15775
+58147,PV1,Prescott Solar Plant,OP,2011-12,in_scope,PV,10.8,10.8,11.7,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,0,0,538,15908
+58171,GEN1,Prairie Fire,OP,2012-12,in_scope,PV,4.5,4.5,5,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,549,15955
+58213,AZ2,Saddle Mountain Solar I,OP,2012-12,in_scope,PV,15,15,16.9,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,0,0,558,16024
+58262,1,Badger 1,OP,2013-11,in_scope,PV,14.8,14.8,19.3,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,90,,578,16101
+58292,JCC,Jewish Community Center PV,OP,2012-09,in_scope,PV,1.1,1.2,1.3,,IPP Non-CHP,N,,N,AZPS,,,,Y,,,180,5,593,16152
+58293,PVH,Paradise Valley H.S. PV,OP,2013-01,in_scope,PV,1.3,1.4,1.6,,IPP Non-CHP,N,,N,AZPS,,,,Y,,,180,5,594,16153
+58383,PV1,Hyder II Hybrid,OP,2013-12,in_scope,PV,14,14,21,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,659,16265
+58486,1,"Picture Rocks Solar, LLC",OP,2012-12,in_scope,PV,20,20,25.3,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,180,0,733,16418
+58501,GILL1,RE Gillespie 1 LLC,OP,2013-12,in_scope,PV,15,15,20.2,,IPP Non-CHP,N,,N,AZPS,,Y,,,,,90,,747,16434
+58516,PV1,Union HS at Casa Grande,OP,2012-12,in_scope,PV,1.6,1.6,2.1,,IPP Non-CHP,Y,2,N,AZPS,,,,Y,,,180,12,761,16468
+58517,PV1,Vista Grande HS at Casa Grande,OP,2012-12,in_scope,PV,1.4,1.4,1.8,,IPP Non-CHP,Y,1.8,N,AZPS,,,,Y,,,270,2,762,16469
+58539,1,Lake Pleasant WTP,OP,2012-12,in_scope,PV,6.5,6,7.6,,IPP Non-CHP,Y,7.6,N,AZPS,,Y,,,,,0,0,778,16494
+58543,1,"Gilbert Solar Facility I, LLC",OP,2011-10,in_scope,PV,2,1.9,2.2,,IPP Non-CHP,N,,N,AZPS,,Y,,N,,,0,0,790,16506
+58632,1,Actus Lend Lease DMAFB,OP,2009-12,in_scope,PV,3,3,3.3,,IPP Non-CHP,Y,3.3,N,TEPC,,Y,,,,,180,0,847,16626
+58708,PAEEL,Phoenix Airport East Economy Lot,OP,2012-12,in_scope,PV,1.1,1,5.4,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,90,5,913,16736
+58709,PARCC,Phoenix Airport Rental Car Center,OP,2012-12,in_scope,PV,1.6,1.4,5.4,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,N,90,5,914,16737
+58832,CTEP,Cogenra - TEP,OP,2014-07,in_scope,PV,1,1,1.1,,IPP Non-CHP,Y,1,N,TEPC,,Y,,,,,180,0,1003,16871
+58833,RH2S,Red Horse 2,OP,2015-08,in_scope,PV,51,51,75.9,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,90,,1004,16872
+58842,1,"Gato Montes Solar, LLC",OP,2012-12,in_scope,PV,5,5,6.1,,IPP Non-CHP,N,,N,TEPC,,,,Y,,,180,20,1017,16894
+58972,FHUA2,Fort Huachuca Solar PV Project,OP,2017-01,in_scope,PV,4.1,4.4,5,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,1091,17038
+58972,FHUAC,Fort Huachuca Solar PV Project,OP,2014-12,in_scope,PV,13.6,13.6,17.2,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,1092,17039
+59020,PV1,Gila Bend Hybrid,OP,2014-10,in_scope,PV,36,36,51,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,1112,17102
+59044,RRSF,Rio Rico Solar,OP,2014-03,in_scope,PV,6,6,7.2,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,1124,17135
+59168,AS,Avalon Solar,OP,2014-12,in_scope,PV,29,29,35,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,90,,1206,17286
+59444,PV1,Desert Star Hybrid,OP,2015-09,in_scope,PV,10,10,15.6,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,1340,17554
+59454,VALEN,Valencia Solar,OP,2013-06,in_scope,PV,10,10,12.7,,IPP Non-CHP,Y,12.7,N,TEPC,,Y,,,,,0,0,1349,17569
+59455,TECHP,Tech Park Solar,OP,2012-12,in_scope,PV,5,5,6.6,,IPP Non-CHP,Y,6.6,N,TEPC,,Y,,,,,0,0,1350,17570
+59634,SNDST,Sandstone Solar,OP,2015-12,in_scope,PV,45,43,57.5,79,IPP Non-CHP,N,,N,SRP,,Y,,,,,90,,1488,17747
+59779,1,Davis Monthan AFB (AZ) West Airfield,OP,2014-01,in_scope,PV,12.6,12.6,16.4,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,0,0,1572,17909
+59819,PV1,Mohave Electric at Fort Mohave,OP,2015-04,in_scope,PV,4.4,4.4,5.3,,IPP Non-CHP,N,,N,,,,,Y,,,180,22,1589,17955
+60062,ASII,Avalon Solar II,OP,2016-03,in_scope,PV,16,16,21.5,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,180,,1767,18211
+60230,PV1,Estrella Mountain PV,OP,2019-06,in_scope,PV,1.8,1.8,2.1,,IPP Non-CHP,Y,2.1,N,AZPS,,Y,,,,,180,5,1875,18363
+60285,RH3,Red Horse III,OP,2016-07,in_scope,PV,30,30,37.7,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,90,,1906,18440
+60307,1,"Mesquite Solar 2, LLC",OP,2016-12,in_scope,PV,100,100,136.5,,IPP Non-CHP,N,,N,CISO,,Y,,,,,90,52,1918,18457
+60308,1,"Mesquite Solar 3, LLC",OP,2016-12,in_scope,PV,150,150,210,,IPP Non-CHP,N,,N,CISO,,Y,,,,,90,52,1919,18458
+60381,SSSP,Sulphur Springs,OP,2016-12,in_scope,PV,20,20,23,,IPP Non-CHP,N,,N,,,Y,,,,,0,0,1961,18545
+60413,AZPV1,Bonnybrooke PV,OP,2016-11,in_scope,PV,50,50,62.6,39,IPP Non-CHP,N,,N,SRP,,Y,,,,,90,,1985,18577
+60467,PV1,Red Rock,OP,2017-02,in_scope,PV,43.9,43.9,57.7,,Electric Utility,N,,N,AZPS,,Y,,,,,0,0,2024,18630
+60572,GEN01,White Wing Solar,OP,2024-10,later_start,PV,179,179,226.31,,IPP Non-CHP,N,,N,CISO,,Y,,,N,,90,,2096,18739
+60603,PV1,Jacobson 5 MW Solar,OP,2017-03,in_scope,PV,4.4,4.4,5,,Electric Utility,N,,N,TEPC,,,,Y,,,180,25,2118,18770
+60684,AHS1,Amphitheater High School Solar,OP,2016-12,in_scope,PV,1,1,1.2,,IPP Non-CHP,Y,1.2,N,TEPC,,,,Y,,,180,12,2169,18845
+60685,CDO1,Canyon Del Oro High School Solar,OP,2016-12,in_scope,PV,1.4,1,1.7,,IPP Non-CHP,Y,1,N,TEPC,,,,Y,,,180,12,2170,18846
+60685,CDO4,Canyon Del Oro High School Solar,OP,2016-11,in_scope,PV,0.2,0.2,1,,IPP Non-CHP,Y,0.2,N,TEPC,,,,Y,,,180,12,2171,18847
+60822,PV1,Intel - Ocotillo Campus Solar,OP,2017-12,in_scope,PV,2.8,2.8,4,,IPP Non-CHP,Y,4,N,AZPS,,Y,,,,,162,5,2307,19030
+60822,PV2,Intel - Ocotillo Campus Solar,OP,2018-03,in_scope,PV,1.4,1.4,2,,IPP Non-CHP,Y,2,N,AZPS,,Y,,,,,162,5,2308,19031
+60827,GEN01,"Sun Streams, LLC",OP,2020-01,in_scope,PV,160,160,199.2,21,IPP Non-CHP,N,,N,GRID,,Y,,,,,90,,2312,19035
+60964,AEPS1,Apache Solar I,OP,2017-10,in_scope,PV,20,20,24.7,52,Electric Utility,N,,N,,,Y,,,,,90,,2436,19202
+60996,PV1,Iron Horse Battery Storage Hybrid,OP,2017-04,in_scope,PV,2,2,2.5,,IPP Non-CHP,N,,N,TEPC,,,,Y,,,180,25,2461,19233
+61104,PV1,Pima Community College - East Campus,OP,2017-08,in_scope,PV,1.3,1.3,1.8,,IPP Non-CHP,Y,1.8,N,TEPC,,Y,,,,,180,10,2521,19344
+61199,PV1,T0588 Phoenix - AZ,OP,2017-05,in_scope,PV,1.2,1.2,1.7,,IPP Non-CHP,N,,N,,,,,Y,,,180,10,2604,19446
+61268,PV1,Kayenta Solar Project,OP,2017-05,in_scope,PV,27.3,27.3,37.6,,IPP Non-CHP,N,,N,,,Y,,,,,90,50,2641,19514
+61268,PV2,Kayenta Solar Project,OP,2019-08,in_scope,PV,28,28,38.7,44,IPP Non-CHP,N,,N,,,Y,,,,,90,50,2642,19515
+61272,GHS,Gray Hawk Solar,OP,2018-06,in_scope,PV,55,55,64.5,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,0,0,2644,19519
+61678,PCEC,Pinal Central Energy Center Hybrid,OP,2018-04,in_scope,PV,20,20,30.9,,IPP Non-CHP,N,,N,SRP,0.95,Y,,,,,180,,3016,20086
+62075,PV1,Pima Community College,OP,2019-08,in_scope,PV,1.1,1.1,1.4,,IPP Non-CHP,Y,1.4,N,TEPC,,,,Y,,,180,25,3314,20534
+62643,20794,AZ State University - Tempe Campus Solar,OP,2013-12,in_scope,PV,0.2,0.2,0.22,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,8,3660,21102
+62643,20799,AZ State University - Tempe Campus Solar,OA,2013-12,out_of_service,PV,0.1,0.1,0.14,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,10,3661,21103
+62643,20971,AZ State University - Tempe Campus Solar,OP,2013-12,in_scope,PV,0.2,0.2,0.28,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,8,3662,21104
+62643,20974,AZ State University - Tempe Campus Solar,OP,2013-12,in_scope,PV,0.1,0.1,0.17,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,10,3663,21105
+62643,20975,AZ State University - Tempe Campus Solar,OP,2003-12,in_scope,PV,0.1,0.1,0.1,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,5,3664,21106
+62643,3365A,AZ State University - Tempe Campus Solar,OA,2009-01,out_of_service,PV,0.1,0.1,0.1,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,10,3665,21107
+62643,3365B,AZ State University - Tempe Campus Solar,OA,2009-01,out_of_service,PV,0.1,0.1,0.1,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,10,3666,21108
+62643,3384,AZ State University - Tempe Campus Solar,OP,2009-02,in_scope,PV,0.7,0.7,0.88,,Commercial Non-CHP,N,,N,AZPS,,Y,,,,,180,1,3667,21109
+62643,3385,AZ State University - Tempe Campus Solar,OP,2008-12,in_scope,PV,0.6,0.6,0.7,,Commercial Non-CHP,N,,N,AZPS,,Y,,,,,180,1,3668,21110
+62643,4202,AZ State University - Tempe Campus Solar,OP,2009-04,in_scope,PV,0.1,0.1,0.11,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,20,3669,21111
+62643,91001,AZ State University - Tempe Campus Solar,OP,2018-08,in_scope,PV,0.1,0.1,0.13,,Commercial Non-CHP,N,,N,AZPS,,,,Y,,,180,5,3670,21112
+62899,EASTL,East Line Solar,OP,2020-12,in_scope,PV,100,100,121.4,,IPP Non-CHP,N,,N,SRP,,Y,,,,,180,,3833,21388
+63349,AZ1,OE_AZ1,OP,2020-01,in_scope,PV,32.5,32.5,42,,IPP Non-CHP,N,,N,WALC,,Y,,,,,180,0,4175,21848
+63440,GEN01,Sun Streams 2,OP,2021-06,in_scope,PV,150,150,199.2,,IPP Non-CHP,N,,N,CISO,0.95,Y,,,,,0,,4251,21941
+63476,SAINT,Saint Solar,OP,2021-01,in_scope,PV,100,100,135,,IPP Non-CHP,N,,N,SRP,,Y,,,,,90,,4285,21986
+63531,10327,Pima Community College NW,OP,2019-04,in_scope,PV,1.3,1.3,1.8,,IPP Non-CHP,Y,1.8,N,TEPC,1,,,Y,,,145,14,4320,22040
+63554,PV2,Mohave Electric Cooperative at Joy Lane,OP,2016-10,in_scope,PV,10.9,10.9,13.8,,IPP Non-CHP,N,,N,,,Y,,,,,180,,4335,22089
+64384,ATUS2,Amazon TUS2,OP,2022-06,in_scope,PV,2.6,2.6,3.3,,IPP Non-CHP,Y,3.3,N,TEPC,,N,,Y,,,180,10,4875,22941
+64404,CPTPV,Mesa Carport PV,OP,2020-03,in_scope,PV,3.6,3.6,3.8,80,Commercial Non-CHP,N,,N,,,,,Y,,,180,5,4893,22961
+64404,GFTPV,Mesa Carport PV,OP,2020-03,in_scope,PV,1,1,1.1,,Commercial Non-CHP,N,,N,,,,,Y,,,180,20,4894,22962
+64426,WIL,Wilmot Energy Center LLC,OP,2021-04,in_scope,PV,130,100,135,49,IPP Non-CHP,N,,N,TEPC,,Y,,,,,90,,4912,22987
+64566,CNTRL,"Central Line Solar, LLC",OP,2022-04,in_scope,PV,100,100,125,,IPP Non-CHP,N,,N,SRP,,Y,,,,,0,25,5015,23135
+64580,GEN,Broadway 2 - Tucson Phase II,OP,2013-12,in_scope,PV,3,3,3.8,,IPP Non-CHP,N,,N,TEPC,1,Y,,,,,0,0,5028,23148
+65185,GEN1,Broadway 3 - Tucson Phase I,OP,2011-03,in_scope,PV,1,1,1.3,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,0,0,5378,23868
+65956,STORY,Storey Solar and Storage,OP,2023-12,in_scope,PV,122,88,89,,IPP Non-CHP,N,,N,SRP,,Y,,,Y,,180,52,5807,24792
+65962,MS4,"Mesquite Solar 4, LLC",OP,2024-01,in_scope,PV,52.5,52.5,66.15,,IPP Non-CHP,Y,0.6,N,CISO,1,Y,,,,,90,52,5813,24798
+65963,MS5,"Mesquite Solar 5, LLC",OP,2023-07,in_scope,PV,60,60,72.6,,IPP Non-CHP,N,,N,AZPS,1,,,,Y,,,,5814,24800
+65972,RRS,Raptor Ridge,OP,2022-06,in_scope,PV,12.5,12.5,15.6,,Industrial Non-CHP,N,,N,TEPC,,N,,,,Y,,,5820,24808
+66125,WESTL,"West Line Solar, LLC",OP,2022-12,in_scope,PV,100,100,125,,IPP Non-CHP,N,,N,SRP,0.95,Y,,,,,0,0,5920,24939
+66263,1111,Eleven Mile Solar Center,OP,2024-06,in_scope,PV,300,300,403,,IPP Non-CHP,N,,N,SRP,,Y,,,Y,,,,6008,25060
+66627,SON12,Sonoran Solar Energy,OP,2023-12,in_scope,PV,490,260,261,,IPP Non-CHP,N,,N,SRP,0.95,Y,,,Y,,180,52,6177,25489
+66636,MCFRA,McFarland A Solar and Storage,OP,2023-12,in_scope,PV,200,200,250,,IPP Non-CHP,N,,N,CISO,,Y,,,Y,,180,52,6183,25497
+66637,MCFRB,McFarland B Solar and Storage,OP,2024-12,later_start,PV,300,300,380.06,,IPP Non-CHP,N,,N,CISO,,Y,,,Y,,0,,6184,25499
+66925,MCNEA,SR McNeal,OP,2023-12,in_scope,PV,20,20,28.9,,IPP Non-CHP,N,,N,TEPC,,Y,,,,,180,,6321,25681
+67178,MEPV,Mohave Energy - Hybrid,OP,2023-09,in_scope,PV,17.6,17.6,23.3,,Electric Utility,N,,N,,,Y,,,,,180,,6476,25880
+67285,GEN01,Sun Streams 3,OP,2024-06,in_scope,PV,215,215,285.05,,IPP Non-CHP,N,,N,AZPS,0.95,Y,,,,,0,,6532,25949
+67799,GEN01,Brittlebush Solar,OP,2024-11,later_start,PV,200,200,282.6,,IPP Non-CHP,N,,N,SRP,,Y,,,Y,,180,52,6799,26362
+67821,PV1,TJX Tucson,OP,2018-02,in_scope,PV,1,1,1.4,,IPP Non-CHP,N,,N,TEPC,,,,Y,,,180,10,6817,26380
+67824,PV1,TJX Phoenix,OP,2018-01,in_scope,PV,2.9,2.9,4,,IPP Non-CHP,N,,N,,,,,Y,,,180,10,6819,26382
+67964,A150M,Agave,OP,2023-09,in_scope,PV,150,150,195,,Electric Utility,N,,N,AZPS,,Y,,,,,0,,6869,26449
+68433,4761,Banner Solar Ironwood,OP,2021-12,in_scope,PV,1.4,1.4,1.8,,IPP Non-CHP,Y,1.8,N,,,Y,,,,,90,,6951,26571
+68623,AGYR2,Amazon Goodyear,OP,2023-07,in_scope,PV,2.4,2.4,2.9,,IPP Non-CHP,Y,2.9,N,,,,,Y,,,180,10,6993,26628

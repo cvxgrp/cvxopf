@@ -1,0 +1,230 @@
+{
+  "county": {
+    "annual_hours_per_county_2018": 8760,
+    "constant_sectors_by_county": {
+      "Apache": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Cochise": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Coconino": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Gila": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Graham": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Greenlee": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "La_Paz": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Maricopa": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Mohave": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Navajo": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Pima": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Pinal": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Santa_Cruz": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Yavapai": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ],
+      "Yuma": [
+        "agricultural",
+        "industrial",
+        "transportation"
+      ]
+    },
+    "greenlee_industry_plus_agriculture_july_2018_mwh": 27402.65,
+    "july_weather_county_hours_2024": 11160,
+    "modeled_state_mwh": {
+      "2018": {
+        "agricultural": 2220899.375,
+        "commercial": 17045105.5,
+        "industrial": 12336869.732,
+        "residential": 38271549.418,
+        "total": 69874424.026,
+        "transportation": 0.0
+      },
+      "2018-07": {
+        "agricultural": 188624.331,
+        "commercial": 1785848.758,
+        "industrial": 1047788.936,
+        "residential": 5004264.883,
+        "total": 8026526.907,
+        "transportation": 0.0
+      }
+    },
+    "weather_hours_per_county_2024": 8784
+  },
+  "eia": {
+    "2018": {
+      "adjustment_mwh": 975433.0,
+      "btm_sales_mwh": {
+        "commercial": 191923.0,
+        "industrial": 0.0,
+        "residential": 918029.0,
+        "total": 1109952.0,
+        "transportation": 0.0
+      },
+      "non_tpo_mwh": {
+        "commercial": 555555.612,
+        "industrial": 23970.56,
+        "residential": 591819.49,
+        "total": 1171345.659
+      },
+      "sales_mwh": {
+        "commercial": 29683550.0,
+        "industrial": 13994441.0,
+        "residential": 34660297.0,
+        "total": 78346302.0,
+        "transportation": 8014.0
+      },
+      "small_pv_mw": 1251.323,
+      "small_pv_mwh": {
+        "commercial": 730508.346,
+        "industrial": 23970.56,
+        "residential": 1510731.678,
+        "total": 2265210.581
+      },
+      "tpo_mwh": {
+        "commercial": 174952.734,
+        "industrial": 0,
+        "residential": 918912.188,
+        "total": 1093864.922
+      }
+    },
+    "2018-07": {
+      "adjustment_mwh": 473833.07,
+      "btm_sales_mwh": {
+        "commercial": 16651.449,
+        "industrial": 0.0,
+        "residential": 91058.466,
+        "total": 107709.915,
+        "transportation": 0.0
+      },
+      "sales_mwh": {
+        "commercial": 3108159.008,
+        "industrial": 1277506.977,
+        "residential": 4700111.059,
+        "total": 9086489.222,
+        "transportation": 712.178
+      }
+    },
+    "2024": {
+      "adjustment_mwh": 2208032.0,
+      "btm_sales_mwh": {
+        "commercial": 164363.0,
+        "industrial": 0.0,
+        "residential": 1242525.0,
+        "total": 1406888.0,
+        "transportation": 0.0
+      },
+      "non_tpo_mwh": {
+        "commercial": 1030527.856,
+        "industrial": 15679.248,
+        "residential": 2962841.08,
+        "total": 4009048.182
+      },
+      "sales_mwh": {
+        "commercial": 36100156.0,
+        "industrial": 14297880.0,
+        "residential": 40434931.0,
+        "total": 90843288.0,
+        "transportation": 10321.0
+      },
+      "small_pv_mw": 2896.324,
+      "small_pv_mwh": {
+        "commercial": 1194318.006,
+        "industrial": 15679.248,
+        "residential": 4235753.265,
+        "total": 5445750.517
+      },
+      "tpo_mwh": {
+        "commercial": 163790.15,
+        "industrial": 0,
+        "residential": 1272912.185,
+        "total": 1436702.335
+      }
+    },
+    "2024-07": {
+      "adjustment_mwh": 641502.587,
+      "btm_sales_mwh": {
+        "commercial": 16576.51,
+        "industrial": 0.0,
+        "residential": 136074.919,
+        "total": 152651.429,
+        "transportation": 0.0
+      },
+      "non_tpo_mwh": {
+        "commercial": 90618.33,
+        "industrial": 1357.754,
+        "residential": 259054.378,
+        "total": 351030.462
+      },
+      "sales_mwh": {
+        "commercial": 3908032.185,
+        "industrial": 1303766.908,
+        "residential": 5793382.508,
+        "total": 11006179.785,
+        "transportation": 998.184
+      },
+      "small_pv_mw": 2813.786,
+      "small_pv_mwh": {
+        "commercial": 107085.21,
+        "industrial": 1357.754,
+        "residential": 395129.297,
+        "total": 503572.261
+      },
+      "tpo_mwh": {
+        "commercial": 16466.88,
+        "industrial": 0,
+        "residential": 136074.919,
+        "total": 152541.799
+      }
+    }
+  }
+}
