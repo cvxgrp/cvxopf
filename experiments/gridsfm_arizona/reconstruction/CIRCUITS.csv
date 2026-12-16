@@ -1,0 +1,41 @@
+branch,circuit_key,source_type,km,source_A_MVA,key_kV,from_bus,from_name,from_kV,to_bus,to_name,to_kV,from_site_buses_at_key_kV,to_site_buses_at_key_kV
+12,935575_16816980_115.0_0,transformer,51.875,302.5,115.0,25,Hayden Substation,115.0,30,BUS_30,69.0,25,29
+53,935688_30139001_230.0_0,transformer,8.01,825.0,230.0,129,Scott Substation,230.0,128,Greenbone Substation,69.0,129,127
+54,1040285_1284795839_230.0_1,transformer,7.348,825.0,230.0,129,Scott Substation,230.0,128,Greenbone Substation,69.0,129,127
+63,1034920_1193837965_230.0_0,transformer,22.043,825.0,230.0,134,Santan Substation,230.0,142,Schrader Substation,69.0,134,141
+64,1034920_1193837965_230.0_1,transformer,22.043,825.0,230.0,134,Santan Substation,230.0,142,Schrader Substation,69.0,134,141
+93,935791_83122934_230.0_0,transformer,15.344,825.0,230.0,3,Pinnacle Peak Substation,230.0,166,Lone Peak Substation,69.0,3,165
+147,935996_105780293_500.0_0,transformer,44.17,2640.0,500.0,221,Morgan Substation (TS-9),500.0,3,Pinnacle Peak Substation,230.0,221,1
+161,936037_105925774_115.0_0,transformer,30.508,302.5,115.0,243,BUS_243,138.0,62,Oracle Junction Substation,115.0,,62
+162,936038_105925784_115.0_0,transformer,0.91,302.5,115.0,243,BUS_243,138.0,218,Saguaro Substation,115.0,,218
+163,936041_105925788_115.0_0,transformer,31.145,302.5,115.0,243,BUS_243,138.0,244,Rattlesnake Substation,115.0,,244
+168,936047_105925799_115.0_0,transformer,0.675,302.5,115.0,243,BUS_243,138.0,75,BUS_75,115.0,,75
+172,936053_105925809_115.0_0,transformer,0.827,302.5,115.0,243,BUS_243,138.0,218,Saguaro Substation,115.0,,218
+173,936054_105925810_115.0_0,transformer,0.352,302.5,115.0,243,BUS_243,138.0,75,BUS_75,115.0,,75
+174,936056_105925812_115.0_0,transformer,27.437,302.5,115.0,243,BUS_243,138.0,251,Electrical District No. 5 Substation,115.0,,251
+175,936058_105925814_115.0_0,transformer,0.442,302.5,115.0,243,BUS_243,138.0,75,BUS_75,115.0,,75
+176,936059_105925816_115.0_0,transformer,27.328,302.5,115.0,243,BUS_243,138.0,251,Electrical District No. 5 Substation,115.0,,251
+177,936062_105925823_115.0_0,transformer,0.268,302.5,115.0,243,BUS_243,138.0,75,BUS_75,115.0,,75
+181,937375_318211535_230.0_0,transformer,22.505,825.0,230.0,257,Kyrene Substation II,230.0,142,Schrader Substation,69.0,257,141
+182,1035070_1193864755_230.0_0,transformer,10.4,825.0,230.0,134,Santan Substation,230.0,256,Corbell Substation,69.0,134,255
+183,1126489_1396720352_230.0_1,transformer,13.917,825.0,230.0,259,BUS_259,230.0,256,Corbell Substation,69.0,259,255
+190,936105_106562638_230.0_1,transformer,11.759,825.0,230.0,265,El Sol Substation,230.0,268,Surprise Substation,69.0,265,267
+235,937164_289320916_230.0_0,transformer,28.991,825.0,230.0,314,Arizona Public Service Substation,230.0,313,Cactus Substation,69.0,314,312
+236,937164_289320916_230.0_1,transformer,29.025,825.0,230.0,314,Arizona Public Service Substation,230.0,313,Cactus Substation,69.0,314,312
+254,1037441_1211967478_230.0_1,transformer,33.229,825.0,230.0,284,BUS_284,230.0,88,Santa Rosa Substation,69.0,284,87
+272,1034502_1193485983_230.0_0,transformer,4.831,825.0,230.0,79,Salt River Project Substation,230.0,248,Thornton Substation,69.0,79,247
+280,936610_173718438_230.0_0,line,7.412,825.0,230.0,166,Lone Peak Substation,69.0,168,Reach Substation,69.0,165,167
+282,936620_173718448_230.0_0,line,10.889,825.0,230.0,166,Lone Peak Substation,69.0,349,Sunnyslope Substation,69.0,165,348
+329,936973_187993665_230.0_0,transformer,0.544,825.0,230.0,334,Sundance Substation,230.0,386,Sundance Substation,69.0,334,385
+348,1033208_1141754043_230.0_0,line,4.976,825.0,230.0,409,Arizona Public Service Substation,69.0,411,Deer Valley Substation,69.0,408,410
+435,1033394_1144637924_230.0_0,transformer,6.733,825.0,230.0,270,West Phoenix Substation,230.0,283,Sherman Street Substation,69.0,270,282
+545,983604_571061937_230.0_0,transformer,12.538,825.0,230.0,445,TS1 Substation,230.0,591,Waddell Substation,69.0,445,590
+576,984103_585996426_500.0_0,transformer,3.767,2640.0,500.0,607,Pinal Central Substation,500.0,81,BUS_81,230.0,607,
+578,1037332_1211366933_230.0_1,transformer,70.389,825.0,230.0,87,Santa Rosa Substation,230.0,251,Electrical District No. 5 Substation,115.0,87,250
+612,1034689_1193691733_115.0_0,transformer,11.546,302.5,115.0,630,Sandstone Solar,115.0,629,BUS_629,69.0,630,628
+730,1033925_1162960766_115.0_0,transformer,5.369,302.5,115.0,243,BUS_243,138.0,703,BUS_703,115.0,,703
+770,1035324_1194059554_230.0_0,transformer,0.57,825.0,230.0,314,Arizona Public Service Substation,230.0,541,BUS_541,69.0,314,540
+780,1126492_1396720355_230.0_0,transformer,2.877,825.0,230.0,259,BUS_259,230.0,132,BUS_132,69.0,259,131
+781,1126492_1396720355_230.0_1,transformer,2.877,825.0,230.0,259,BUS_259,230.0,132,BUS_132,69.0,259,131
+784,1047847_1338697324_230.0_0,transformer,4.923,825.0,230.0,738,Intel Substation,230.0,475,Henshaw Substation,69.0,738,474
+785,1047847_1338697324_230.0_1,transformer,4.924,825.0,230.0,738,Intel Substation,230.0,475,Henshaw Substation,69.0,738,474

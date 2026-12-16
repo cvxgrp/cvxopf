@@ -1,0 +1,209 @@
+{
+  "angle_limits_degrees": [
+    [
+      -60.0,
+      60.0,
+      534
+    ],
+    [
+      -45.0,
+      45.0,
+      464
+    ],
+    [
+      -30.0,
+      30.0,
+      358
+    ]
+  ],
+  "base_mva": 100.0,
+  "branches": 1356,
+  "branches_at_min_x": [
+    100,
+    101,
+    102,
+    121,
+    124,
+    135,
+    312,
+    313,
+    314,
+    315,
+    465,
+    491,
+    504,
+    521,
+    522,
+    523,
+    531,
+    674,
+    690,
+    700,
+    732,
+    788,
+    790,
+    831,
+    832
+  ],
+  "bus_count": 730,
+  "buses_by_kv": {
+    "115.0": 63,
+    "138.0": 35,
+    "230.0": 143,
+    "345.0": 28,
+    "500.0": 43,
+    "69.0": 418
+  },
+  "in_service": 1356,
+  "in_service_component_sizes": [
+    730
+  ],
+  "internal_interface": {
+    "component_sizes_if_opened": [
+      677,
+      40,
+      12,
+      1
+    ],
+    "name": "AZPS_to_PACW",
+    "signed_from_branch_ids": [
+      "89",
+      "92",
+      "107",
+      "122",
+      "123",
+      "125",
+      "195",
+      "318"
+    ],
+    "symmetric_limit_mw": 2100.0
+  },
+  "line_key_voltage_discrepancy_ids": [
+    280,
+    282,
+    348
+  ],
+  "lines": 822,
+  "max_x_times_rating_pu": 1.192284891798882,
+  "parallelism_pairs_by_circuit_count": {
+    "1": 630,
+    "2": 78,
+    "3": 21,
+    "4": 123,
+    "5": 3
+  },
+  "positive_length_transformer_ids": [
+    12,
+    53,
+    54,
+    63,
+    64,
+    93,
+    147,
+    161,
+    162,
+    163,
+    168,
+    172,
+    173,
+    174,
+    175,
+    176,
+    177,
+    181,
+    182,
+    183,
+    190,
+    235,
+    236,
+    254,
+    272,
+    329,
+    435,
+    545,
+    576,
+    578,
+    612,
+    730,
+    770,
+    780,
+    781,
+    784,
+    785
+  ],
+  "provisional_angle_datums_bus_ids": [
+    1
+  ],
+  "provisional_station_count": 604,
+  "range_pu": {
+    "b_fr": [
+      0.0,
+      2.394758882607152
+    ],
+    "b_to": [
+      0.0,
+      2.394758882607152
+    ],
+    "br_r": [
+      2.9231868237180717e-07,
+      0.052712236166847504
+    ],
+    "br_x": [
+      0.0001,
+      0.41291251664030537
+    ]
+  },
+  "rate_a_mva_both_ends": {
+    "1100.0": 44,
+    "1320.0": 20,
+    "1430.0": 36,
+    "247.5": 36,
+    "2640.0": 61,
+    "288.75": 461,
+    "302.5": 71,
+    "330.0": 32,
+    "412.5": 330,
+    "440.0": 12,
+    "495.0": 8,
+    "550.0": 8,
+    "660.0": 20,
+    "825.0": 184,
+    "880.0": 33
+  },
+  "sha256": {
+    "circuit_questions.csv": "2b0158b09e65eb541f80e3ee9d5595d3c2d47780d831e69196fe5c0aa9412491",
+    "network.json": "b5f5e2ef835cc04ba24278403b89f9a4382ec9825745f879f1507d9dff9ebf35",
+    "snapshot_settings.json": "79d9b534cf9dcd73717e68609e1ad8f8da630140991fd58cf32551534924233c"
+  },
+  "shift_rad_counts": {
+    "0.0": 1356
+  },
+  "source_revision": "2d770f48cb79cd8e5eae662a780edcb3ecec6c14",
+  "source_shunts": {
+    "absolute_changes_mvar_at_1pu": 1527.130078,
+    "changed": 667,
+    "count": 667,
+    "fixed_adopted": 0,
+    "net_injection_mvar_at_1pu": {
+      "04h": -3980.566266,
+      "16h": -2454.84106
+    },
+    "reversed_sign": 20
+  },
+  "source_vmax_pu": {
+    "1.05": 663,
+    "1.1": 67
+  },
+  "sources": {
+    "arizona_04h_model.json": "054d32e6b257989e17388e93e9d92c1f5527819692778d4f0d6ee1d11503ab5b",
+    "arizona_model.json": "708b754fe4e52ff50cf7dd7dae1d8274740cf816eeedb43abb20988f817d6965"
+  },
+  "tap_ratio_counts": {
+    "0.97": 341,
+    "0.98": 129,
+    "0.99": 64,
+    "1.0": 822
+  },
+  "terminal_charging_mvar_at_1pu": 5886.396922,
+  "transformers": 534
+}

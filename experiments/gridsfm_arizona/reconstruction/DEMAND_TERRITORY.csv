@@ -1,0 +1,179 @@
+year,row,utility,name,county
+2018,56,176,Ajo Improvement Co,Pima
+2018,309,803,Arizona Public Service Co,Apache
+2018,310,803,Arizona Public Service Co,Cochise
+2018,311,803,Arizona Public Service Co,Coconino
+2018,312,803,Arizona Public Service Co,Gila
+2018,313,803,Arizona Public Service Co,Graham
+2018,314,803,Arizona Public Service Co,Greenlee
+2018,315,803,Arizona Public Service Co,Maricopa
+2018,316,803,Arizona Public Service Co,Mohave
+2018,317,803,Arizona Public Service Co,Navajo
+2018,318,803,Arizona Public Service Co,Pima
+2018,319,803,Arizona Public Service Co,Pinal
+2018,320,803,Arizona Public Service Co,Santa Cruz
+2018,321,803,Arizona Public Service Co,Yavapai
+2018,322,803,Arizona Public Service Co,Yuma
+2018,1793,3990,Colorado River Indian Irr Proj,La Paz
+2018,1828,4071,"Columbus Electric Coop, Inc",Cochise
+2018,2499,5438,"Duncan Valley Elec Coop, Inc",Graham
+2018,2500,5438,"Duncan Valley Elec Coop, Inc",Greenlee
+2018,2649,5729,Electrical Dist No8 Maricopa,Maricopa
+2018,3104,6753,City of Fredonia - (AZ),Coconino
+2018,3162,6957,"Garkane Energy Coop, Inc",Coconino
+2018,3163,6957,"Garkane Energy Coop, Inc",Mohave
+2018,3429,7456,Graham County Electric Coop Inc,Graham
+2018,3660,8139,Harquahala Valley Pwr District,Maricopa
+2018,3825,8700,Hohokam Irr & Drain Dist,Pinal
+2018,5421,12351,City of Mesa - (AZ),Maricopa
+2018,5878,12919,Morenci Water and Electric,Greenlee
+2018,6006,13314,Navajo Tribal Utility Authority,Apache
+2018,6007,13314,Navajo Tribal Utility Authority,Coconino
+2018,6008,13314,Navajo Tribal Utility Authority,Navajo
+2018,6012,13318,"Navopache Electric Coop, Inc",Apache
+2018,6013,13318,"Navopache Electric Coop, Inc",Gila
+2018,6014,13318,"Navopache Electric Coop, Inc",Greenlee
+2018,6015,13318,"Navopache Electric Coop, Inc",Navajo
+2018,6654,13961,Ocotillo Water Conserv. Dist.,Maricopa
+2018,7197,14373,Page Utility Enterprises,Coconino
+2018,7254,14543,Tohono O'Odham Utility Authority,Maricopa
+2018,7255,14543,Tohono O'Odham Utility Authority,Pima
+2018,7256,14543,Tohono O'Odham Utility Authority,Pinal
+2018,7514,15048,Electrical Dist No2 Pinal County,Pinal
+2018,7515,15049,Electrical Dist No4 Pinal County,Pinal
+2018,8198,16538,City of Safford - (AZ),Graham
+2018,8211,16572,Salt River Project,Gila
+2018,8212,16572,Salt River Project,Maricopa
+2018,8213,16572,Salt River Project,Pinal
+2018,9163,18280,Sulphur Springs Valley E C Inc,Cochise
+2018,9164,18280,Sulphur Springs Valley E C Inc,Graham
+2018,9165,18280,Sulphur Springs Valley E C Inc,Pima
+2018,9166,18280,Sulphur Springs Valley E C Inc,Santa Cruz
+2018,9288,18805,Town of Thatcher- (AZ),Graham
+2018,9381,19016,Tonopah Irrigation District,Maricopa
+2018,9497,19189,Trico Electric Cooperative Inc,Pima
+2018,9498,19189,Trico Electric Cooperative Inc,Pinal
+2018,9499,19189,Trico Electric Cooperative Inc,Santa Cruz
+2018,9752,19604,USBIA-San Carlos Project,Gila
+2018,9753,19604,USBIA-San Carlos Project,Graham
+2018,9754,19604,USBIA-San Carlos Project,Maricopa
+2018,9755,19604,USBIA-San Carlos Project,Pima
+2018,9756,19604,USBIA-San Carlos Project,Pinal
+2018,9774,19728,"UNS Electric, Inc",Mohave
+2018,9775,19728,"UNS Electric, Inc",Santa Cruz
+2018,10377,20618,Town of Wickenburg,Maricopa
+2018,10688,21538,"Mohave Electric Cooperative, I",Coconino
+2018,10689,21538,"Mohave Electric Cooperative, I",Mohave
+2018,10690,21538,"Mohave Electric Cooperative, I",Yavapai
+2018,10846,24211,Tucson Electric Power Co,Cochise
+2018,10847,24211,Tucson Electric Power Co,Pima
+2018,10870,25060,Wellton-Mohawk Irr & Drain Dist,Yuma
+2018,10883,25866,Ak-Chin Electric Utility Authority,Pinal
+2018,10914,27000,WAPA-- Western Area Power Administration,Apache
+2018,10915,27000,WAPA-- Western Area Power Administration,Cochise
+2018,10916,27000,WAPA-- Western Area Power Administration,Coconino
+2018,10917,27000,WAPA-- Western Area Power Administration,Gila
+2018,10918,27000,WAPA-- Western Area Power Administration,La Paz
+2018,10919,27000,WAPA-- Western Area Power Administration,Maricopa
+2018,10920,27000,WAPA-- Western Area Power Administration,Mohave
+2018,10921,27000,WAPA-- Western Area Power Administration,Navajo
+2018,10922,27000,WAPA-- Western Area Power Administration,Pima
+2018,10923,27000,WAPA-- Western Area Power Administration,Pinal
+2018,10924,27000,WAPA-- Western Area Power Administration,Yavapai
+2018,10925,27000,WAPA-- Western Area Power Administration,Yuma
+2018,11245,30518,Electrical Dist No3 Pinal County,Pinal
+2018,11339,40165,"Dixie Escalante R E A, Inc",Mohave
+2018,11484,40355,Maricopa County M W C Dist #1,Maricopa
+2018,11687,56535,City of Williams - AZ,Coconino
+2018,11779,58123,Aha Macav Power Service,Mohave
+2024,56,176,Ajo Improvement Co,Pima
+2024,308,803,Arizona Public Service Co,Apache
+2024,309,803,Arizona Public Service Co,Cochise
+2024,310,803,Arizona Public Service Co,Coconino
+2024,311,803,Arizona Public Service Co,Gila
+2024,312,803,Arizona Public Service Co,Graham
+2024,313,803,Arizona Public Service Co,Greenlee
+2024,314,803,Arizona Public Service Co,Maricopa
+2024,315,803,Arizona Public Service Co,Mohave
+2024,316,803,Arizona Public Service Co,Navajo
+2024,317,803,Arizona Public Service Co,Pima
+2024,318,803,Arizona Public Service Co,Pinal
+2024,319,803,Arizona Public Service Co,Santa Cruz
+2024,320,803,Arizona Public Service Co,Yavapai
+2024,321,803,Arizona Public Service Co,Yuma
+2024,962,2469,Buckeye Water C&D District,Maricopa
+2024,1790,3990,Colorado River Indian Irr Proj,La Paz
+2024,1825,4071,"Columbus Electric Coop, Inc",Cochise
+2024,2495,5438,"Duncan Valley Elec Coop, Inc",Graham
+2024,2496,5438,"Duncan Valley Elec Coop, Inc",Greenlee
+2024,2645,5729,Electrical Dist No8 Maricopa,Maricopa
+2024,3111,6753,City of Fredonia - (AZ),Coconino
+2024,3168,6957,"Garkane Energy Coop, Inc",Coconino
+2024,3169,6957,"Garkane Energy Coop, Inc",Mohave
+2024,3435,7456,Graham County Electric Coop Inc,Graham
+2024,3654,8139,Harquahala Valley Pwr District,Maricopa
+2024,3825,8700,Hohokam Irr & Drain Dist,Pinal
+2024,5223,12191,McMullen Valley Water C&D Dist,La Paz
+2024,5414,12351,City of Mesa - (AZ),Maricopa
+2024,5859,12919,Morenci Water and Electric,Greenlee
+2024,5985,13314,Navajo Tribal Utility Authority,Apache
+2024,5986,13314,Navajo Tribal Utility Authority,Coconino
+2024,5987,13314,Navajo Tribal Utility Authority,Navajo
+2024,5991,13318,"Navopache Electric Coop, Inc",Apache
+2024,5992,13318,"Navopache Electric Coop, Inc",Gila
+2024,5993,13318,"Navopache Electric Coop, Inc",Greenlee
+2024,5994,13318,"Navopache Electric Coop, Inc",Navajo
+2024,6630,13961,Ocotillo Water Conserv. Dist.,Maricopa
+2024,7176,14373,Page Utility Enterprises,Coconino
+2024,7233,14543,Tohono O'Odham Utility Authority,Maricopa
+2024,7234,14543,Tohono O'Odham Utility Authority,Pima
+2024,7235,14543,Tohono O'Odham Utility Authority,Pinal
+2024,7444,15048,Electrical Dist No2 Pinal County,Pinal
+2024,7445,15049,Electrical Dist No4 Pinal County,Pinal
+2024,8116,16538,City of Safford - (AZ),Graham
+2024,8129,16572,Salt River Project,Gila
+2024,8130,16572,Salt River Project,Maricopa
+2024,8131,16572,Salt River Project,Pinal
+2024,8628,17609,Southern California Edison Co,La Paz
+2024,9065,18280,Sulphur Springs Valley E C Inc,Cochise
+2024,9066,18280,Sulphur Springs Valley E C Inc,Graham
+2024,9067,18280,Sulphur Springs Valley E C Inc,Pima
+2024,9068,18280,Sulphur Springs Valley E C Inc,Santa Cruz
+2024,9193,18805,Town of Thatcher- (AZ),Graham
+2024,9402,19189,Trico Electric Cooperative Inc,Pima
+2024,9403,19189,Trico Electric Cooperative Inc,Pinal
+2024,9404,19189,Trico Electric Cooperative Inc,Santa Cruz
+2024,9659,19604,USBIA-San Carlos Project,Gila
+2024,9660,19604,USBIA-San Carlos Project,Graham
+2024,9661,19604,USBIA-San Carlos Project,Maricopa
+2024,9662,19604,USBIA-San Carlos Project,Pima
+2024,9663,19604,USBIA-San Carlos Project,Pinal
+2024,9681,19728,"UNS Electric, Inc",Mohave
+2024,9682,19728,"UNS Electric, Inc",Santa Cruz
+2024,10261,20618,Town of Wickenburg,Maricopa
+2024,10562,21538,"Mohave Electric Cooperative, Inc.",Coconino
+2024,10563,21538,"Mohave Electric Cooperative, Inc.",Mohave
+2024,10564,21538,"Mohave Electric Cooperative, Inc.",Yavapai
+2024,10719,24211,Tucson Electric Power Co,Cochise
+2024,10720,24211,Tucson Electric Power Co,Pima
+2024,10743,25060,Wellton-Mohawk Irr & Drain Dist,Yuma
+2024,10756,25866,Ak-Chin Electric Utility Authority,Pinal
+2024,10787,27000,WAPA-- Western Area Power Administration,Apache
+2024,10788,27000,WAPA-- Western Area Power Administration,Cochise
+2024,10789,27000,WAPA-- Western Area Power Administration,Coconino
+2024,10790,27000,WAPA-- Western Area Power Administration,Gila
+2024,10791,27000,WAPA-- Western Area Power Administration,La Paz
+2024,10792,27000,WAPA-- Western Area Power Administration,Maricopa
+2024,10793,27000,WAPA-- Western Area Power Administration,Mohave
+2024,10794,27000,WAPA-- Western Area Power Administration,Navajo
+2024,10795,27000,WAPA-- Western Area Power Administration,Pima
+2024,10796,27000,WAPA-- Western Area Power Administration,Pinal
+2024,10797,27000,WAPA-- Western Area Power Administration,Yavapai
+2024,10798,27000,WAPA-- Western Area Power Administration,Yuma
+2024,11120,30518,Electrical Dist No3 Pinal County,Pinal
+2024,11214,40165,"Dixie Escalante R E A, Inc",Mohave
+2024,11354,40355,Maricopa County M W C Dist #1,Maricopa
+2024,11555,56535,City of Williams - AZ,Coconino
+2024,11650,58123,Aha Macav Power Service,Mohave
+2024,11706,65261,Gila River Indian Utility Authority (GRICUA),Maricopa
+2024,11707,65261,Gila River Indian Utility Authority (GRICUA),Pinal

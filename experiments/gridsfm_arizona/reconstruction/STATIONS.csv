@@ -1,0 +1,170 @@
+plant_code,name,county,geographic_county,latitude,longitude,movers,components,reference_mw,unresolved_mw,direct_sales_annual_mwh,voltages_kv,nearest_bus,nearest_km,screen,bus_1,station_1,km_1,bus_2,station_2,km_2
+100,South Consolidated,Maricopa,Maricopa,33.466477,-111.781064,HY,1,1.400000,,,4.16,298,0.242624,below_network,,,,,,
+113,Cholla,Navajo,Navajo,34.939400,-110.303300,ST,2,425.900000,,,500,216,0.107025,near,216,Cholla Power Plant,0.107025,52,BUS_52,0.130079
+114,Douglas,Cochise,Cochise,31.364122,-109.553800,GT,1,26.100000,,,69,807,13.840925,local,807,San Pedro Substation,13.840925,808,SR McNeal,25.102503
+116,Ocotillo,Maricopa,Maricopa,33.422500,-111.912200,GT,7,806.200000,,,69,318,0.108967,near,319,Arizona Public Service Substation,0.163663,323,APS Ocotillo Power Plant,0.293652
+117,West Phoenix,Maricopa,Maricopa,33.441700,-112.158300,CA;CS;CT;GT,10,1207.400000,,,230,739,0.152252,near,739,BUS_739,0.152252,270,West Phoenix Substation,0.279971
+118,Saguaro,Pinal,Pinal,32.551700,-111.300000,GT,3,184.500000,,,115,243,0.034338,near,75,BUS_75,0.347769,218,Saguaro Substation,0.534170
+120,Yucca,Yuma,Yuma,32.721400,-114.710600,GT;ST,8,422.400000,,,69,730,0.080700,near,730,Yucca Substation,0.080700,172,Yucca Substation,0.172529
+124,Demoss Petrie,Pima,Pima,32.252273,-110.992148,GT,1,85.000000,,,138,64,0.221268,local,357,Tucson Substation,2.952558,493,Santa Cruz Substation,4.291262
+126,H Wilson Sundt Generating Station,Pima,Pima,32.160000,-110.904700,GT;IC;ST,14,528.900000,,,138,596,0.182778,near,596,Irvington Substation,0.182778,683,H Wilson Sundt Generating Station,0.487367
+141,Agua Fria,Maricopa,Maricopa,33.556100,-112.215300,BA;GT;PV;ST,10,737.500000,,,69;230,111,0.272389,near,111,Agua Fria Substation,0.272389,398,BUS_398,0.352997
+143,Crosscut,Maricopa,Maricopa,33.439375,-111.946052,HY,1,,3.000000,,4.16,326,1.165210,below_network,,,,,,
+145,Horse Mesa,Maricopa,Maricopa,33.590700,-111.344000,HY;PS,4,131.300000,,,115,238,0.014572,near,238,Horse Mesa Power Station,0.014572,723,Roosevelt Power Station,19.110933
+147,Kyrene,Maricopa,Maricopa,33.355600,-111.935300,CA;CT;GT;ST,7,465.700000,108.000000,,69;230,333,0.214475,near,333,Kyrene Generating Station,0.214475,258,Kyrene Substation II,0.251012
+148,Mormon Flat,Maricopa,Maricopa,33.553600,-111.443100,HY;PS,2,63.500000,,,115,238,10.093725,local,238,Horse Mesa Power Station,10.093725,237,Goldfield Substation,12.718043
+149,Roosevelt,Maricopa,Maricopa,33.671104,-111.161786,HY,1,36.000000,,,115,723,0.009334,near,723,Roosevelt Power Station,0.009334,412,BUS_412,3.597369
+150,Stewart Mountain,Maricopa,Maricopa,33.566100,-111.536000,HY,1,13.000000,,,115,236,12.822311,local,237,Goldfield Substation,12.831004,238,Horse Mesa Power Station,18.046997
+152,Davis Dam,Mohave,Mohave,35.197044,-114.570669,HY,5,254.800000,,,230,306,0.050785,near,306,Davis Powerplant,0.050785,49,BUS_49,0.491998
+153,Glen Canyon Dam,Coconino,Coconino,36.936614,-111.483872,HY,8,1312.000000,,,345,192,0.034186,near,192,BUS_192,0.034186,188,Glen Canyon Substation,0.516124
+160,Apache Station,Cochise,Cochise,32.060300,-109.893100,GT;ST,7,408.000000,252.700000,,69;115;230,20,0.069598,near,20,Apache Substation,0.069598,678,Apache Solar 1,0.226092
+6008,Palo Verde,Maricopa,Maricopa,33.388100,-112.861700,ST,3,4209.600000,,,500,178,0.157740,near,178,Palo Verde Nuclear Generating Station,0.157740,123,Palo Verde Generating Switchyard,0.379067
+6088,North Loop,Pima,Pima,32.401000,-111.126200,GT,4,107.800000,,,46,605,0.065146,below_network,,,,,,
+6177,Coronado,Apache,Apache,34.578900,-109.270800,ST,2,821.800000,,,500,205,0.358934,near,200,Coronado Substation,0.677555,208,Sugarloaf Substation,79.566771
+6515,Valencia,Santa Cruz,Santa Cruz,31.363472,-110.931343,GT,4,54.000000,54.000000,,138,690,0.025641,near,690,Valencia Substation,0.025641,90,Sonoita Substation,12.264705
+7164,Waddell,Maricopa,Maricopa,33.844700,-112.271400,PS,4,40.000000,,,230,228,0.064823,near,228,Waddell Substation,0.064823,222,Morgan Substation (TS-9),3.077487
+7179,Headgate Rock,La Paz,La Paz,34.168264,-114.277356,HY,3,19.500000,,,69,155,28.237077,distant,155,Black Mesa Substation,28.237077,840,BUS_840,34.086776
+8068,Santan,Maricopa,Maricopa,33.332500,-111.750300,CA;CS;CT,9,1326.000000,,,69;230,728,0.035942,near,728,Santan Generating Station,0.035942,729,BUS_729,0.153780
+8223,Springerville,Apache,Apache,34.318600,-109.163900,PV;ST,7,1779.200000,,,345,197,0.338432,near,197,Springerville Generating Station,0.338432,198,Springerville Substation,0.759930
+8902,Hoover Dam (AZ),Mohave,Mohave,36.015510,-114.738006,HY,10,1039.400000,,,230,296,35.277074,distant,306,Davis Powerplant,92.090398,49,BUS_49,92.397086
+54594,University of Arizona - Biosphere 2,Pinal,Pinal,32.578011,-110.852608,IC,2,,3.100000,,12.74,245,9.607134,below_network,,,,,,
+54694,Yuma Cogeneration Associates,Yuma,Yuma,32.728822,-114.654053,CA;CT,2,62.600000,,,69,568,2.815839,local,568,Cocopah Substation,2.815839,730,Yucca Substation,5.309401
+55124,Griffith Energy LLC,Mohave,Mohave,35.054029,-114.133272,CA;CT,3,655.000000,,,230,41,0.183410,near,41,BUS_41,0.183410,57,McConnico Substation,10.293070
+55129,Desert Basin,Pinal,Pinal,32.904200,-111.788900,CA;CT;GT,5,745.100000,,,230,79,0.271138,near,79,Salt River Project Substation,0.271138,82,Casa Grande Substation,2.343317
+55177,South Point Energy Center,Mohave,Mohave,34.867800,-114.531700,CA;CT,3,708.000000,,,230,152,0.158696,near,152,South Point Energy Center,0.158696,45,BUS_45,8.348797
+55282,Arlington Valley Energy Facility,Maricopa,Maricopa,33.341700,-112.889700,CA;CT,3,713.000000,,,530,104,0.250992,no_modeled_voltage,,,,,,
+55306,Gila River Power Block 4,Maricopa,Maricopa,32.975000,-112.694400,CA;CT,3,619.000000,,,230;500,375,0.132482,near,375,Gila River Generating Station,0.132482,263,Gila River Substation,0.179759
+55372,Harquahala Generating Project,Maricopa,Maricopa,33.475960,-113.113434,CA;CT,6,1277.100000,,,525,124,0.184144,no_modeled_voltage,,,,,,
+55455,Red Hawk,Maricopa,Maricopa,33.334562,-112.840641,CA;CT,6,1127.000000,,,500,147,0.388129,near,147,Redhawk Power Station,0.388129,518,Sun Streams Project,1.368928
+55481,Mesquite Generating Station Block 2,Maricopa,Maricopa,33.345047,-112.864227,CA;CT,3,691.600000,,,500,179,0.230603,near,180,BUS_180,0.450413,581,BUS_581,0.875141
+55522,Sundance,Pinal,Pinal,32.928500,-111.589900,GT,10,605.000000,,,230,722,0.132297,near,722,Sundance Generating Station,0.132297,334,Sundance Substation,0.158931
+56228,Prescott Airport,Yavapai,Yavapai,34.658400,-112.400800,PV,1,3.000000,,,69,379,4.765924,local,379,BUS_379,4.765924,98,BUS_98,4.864747
+56229,Cogeneration 1,Pima,Pima,32.229922,-110.952797,CS,1,9.000000,,,13.8,357,2.193338,below_network,,,,,,
+56358,Western Renewable Energy,Apache,Apache,34.093006,-109.289979,ST,1,,3.000000,,13.6,757,5.325125,below_network,,,,,,
+56482,Black Mountain Generating Station,Mohave,Mohave,35.036100,-114.159400,GT,2,121.000000,,,69,803,0.152321,near,803,Black Mountain Generating Station,0.152321,834,BUS_834,2.481247
+56616,Novo BioPower Plant,Navajo,Navajo,34.503158,-110.334953,ST,1,27.200000,,,69,792,0.157078,near,792,Novo BioPower Plant,0.157078,793,BUS_793,1.007357
+56812,Solana Generating Station,Maricopa,Maricopa,32.922294,-112.955940,CP,2,280.000000,,,230,374,2.003986,local,374,Solana Generating Station,2.003986,10,BUS_10,18.489954
+56948,Coolidge Generation Station,Pinal,Pinal,32.917399,-111.503327,GT,12,726.000000,,,230,829,0.021490,near,829,Coolidge Generation Station,0.021490,827,BUS_827,0.398575
+57098,Dry Lake Wind LLC,Navajo,Navajo,34.659600,-110.284200,WT,1,63.000000,,,24,208,13.884183,below_network,,,,,,
+57318,"Poseidon Solar, LLC",Gila,Pinal,33.160601,-111.484011,PV,1,20.000000,,,69,580,0.802936,near,580,Quail Substation,0.802936,389,Abel Substation,1.802960
+57324,Luke Solar,Maricopa,Maricopa,33.526111,-112.379440,PV,1,11.200000,,,12.5,585,4.788081,below_network,,,,,,
+57373,Agua Caliente Solar Project,Yuma,Yuma,32.977400,-113.494500,PV,3,347.700000,,,500,555,2.464755,local,555,BUS_555,2.464755,176,Hoodoo Wash Switchyard,2.608055
+57379,"Poseidon Wind, LLC",Navajo,Navajo,34.606200,-110.173400,WT,1,65.100000,,,345,208,4.762952,distant,53,BUS_53,38.438336,215,BUS_215,39.265043
+57392,UASTP I,Pima,Pima,32.096973,-110.810600,PV,1,1.200000,,,13.8,92,2.927095,below_network,,,,,,
+57403,Northwest Regional,Maricopa,Maricopa,33.681944,-112.476666,IC,2,3.200000,,,69,445,1.301217,local,446,TS1 Substation,1.415596,437,McMicken Substation,5.027056
+57524,Roger Road WWTP,Pima,Pima,32.289400,-111.033100,PV,1,1.100000,,995,13.8,358,1.223526,below_network,,,,,,
+57556,La Senita,Mohave,Mohave,35.241675,-114.004591,PV,1,1.000000,,,12.47,625,4.630893,below_network,,,,,,
+57560,Chino Valley Solar,Yavapai,Yavapai,34.718430,-112.428990,BA;PV,2,38.000000,,,69,511,7.892965,local,511,Old Home Manor Substation,7.892965,98,BUS_98,9.917357
+57561,Cotton Center Solar Hybrid,Maricopa,Maricopa,33.034722,-112.661667,BA;PV,2,34.000000,,,12.5,762,1.030625,below_network,,,,,,
+57562,Paloma Solar Hybrid,Maricopa,Maricopa,33.021111,-112.661389,BA;PV,2,34.000000,,,12.5,762,2.495082,below_network,,,,,,
+57563,Hyder Solar Hybrid,Yuma,Yuma,33.025660,-113.343970,BA;PV,3,48.000000,,,12.5,763,1.470171,below_network,,,,,,
+57657,Avra Valley Solar,Pima,Pima,32.371667,-111.282777,PV,1,25.000000,,,48,346,6.078804,below_network,,,,,,
+57673,Macys Goodyear,Maricopa,Maricopa,33.409063,-112.414596,PV,1,3.100000,,,0.48,520,0.520357,below_network,,,,,,
+57680,Arlington Valley Solar Energy II,Maricopa,Maricopa,33.305000,-112.833888,PV,5,129.000000,,,500,706,0.299098,local,147,Redhawk Power Station,3.498658,581,BUS_581,4.453602
+57707,Mesquite Solar 1,Maricopa,Maricopa,33.341833,-112.904028,PV,12,170.000000,,,500,495,0.175721,local,104,Arlington Valley Energy Facility,1.529477,180,BUS_180,4.170502
+57765,Arizona Western College PV,Yuma,Yuma,32.687778,-114.496110,PV,5,4.700000,,,12,565,2.561931,below_network,,,,,,
+57775,Kingman 1,Mohave,Mohave,35.145833,-114.067500,PV;WT,2,10.500000,,,69,160,1.754735,local,162,Cheyenne Substation,8.689978,42,Griffith Energy Facility,11.754405
+57790,RE Bagdad Solar I LLC,Yavapai,Yavapai,34.585833,-113.177222,PV,1,14.900000,,,12.47,777,52.717899,below_network,,,,,,
+57795,RE Ajo 1 LLC,Pima,Pima,32.367013,-112.831401,PV,1,4.500000,,,69,766,0.304023,near,766,RE Ajo 1 LLC,0.304023,550,BUS_550,6.660518
+57883,Queen Creek Solar Farm,Maricopa,Maricopa,33.267500,-111.612222,PV,1,19.000000,,,69,454,2.293645,local,454,BUS_454,2.293645,146,Rittenhouse Substation,3.204489
+57930,FRB Solar Farm,Pima,Pima,32.108147,-110.824662,PV,1,1.900000,,,13.8,92,4.230702,below_network,,,,,,
+57997,Foothills Solar Plant Hybrid,Yuma,Yuma,32.648560,-114.428741,BA;PV,3,73.000000,,,69,566,0.112725,near,566,Desert Sands Substation,0.112725,565,Gila Substation,5.443459
+58037,Buckeye Union HS District 201,Maricopa,Maricopa,33.419167,-112.576111,PV,1,3.300000,,6850,0.48,646,2.424383,below_network,,,,,,
+58042,Black Mountain Solar LLC,Mohave,Mohave,35.022700,-114.162700,PV,1,9.000000,,,20.5,803,1.495508,below_network,,,,,,
+58147,Prescott Solar Plant,Yavapai,Yavapai,34.649444,-112.427500,PV,1,10.800000,,,12.47,98,2.519014,below_network,,,,,,
+58155,Perrin Ranch Wind LLC,Coconino,Coconino,35.415556,-112.271111,WT,1,99.200000,,,500,210,5.196835,local,210,BUS_210,5.196835,686,BUS_686,5.234940
+58171,Prairie Fire,Pima,Pima,32.116389,-110.820000,PV,1,4.500000,,,13.8,92,5.069031,below_network,,,,,,
+58199,Arizona State University CHP,Maricopa,Maricopa,33.417222,-111.928333,CS;GT,2,17.100000,,,12.5,327,0.203862,below_network,,,,,,
+58213,Saddle Mountain Solar I,Maricopa,Maricopa,33.378333,-113.180833,PV,1,15.000000,,,12,764,1.711582,below_network,,,,,,
+58262,Badger 1,Maricopa,Maricopa,33.498003,-112.813458,PV,1,14.800000,,,69,645,10.051575,local,645,BUS_645,10.051575,769,Sun Streams 1,16.649577
+58292,Jewish Community Center PV,Maricopa,Maricopa,33.603056,-111.924722,PV,1,1.100000,,1792,0.48,669,1.731465,below_network,,,,,,
+58293,Paradise Valley H.S. PV,Maricopa,Maricopa,33.641600,-111.999700,PV,1,1.300000,,,0.48,548,1.845790,below_network,,,,,,
+58383,Hyder II Hybrid,Yuma,Yuma,33.027000,-113.348900,BA;PV,2,28.000000,,,12.47,763,1.934521,below_network,,,,,,
+58413,Copper Crossing Energy and Research Cent,Pinal,Pinal,33.155120,-111.483636,GT,2,99.800000,,,69;230,580,1.129508,local,580,Quail Substation,1.129508,389,Abel Substation,1.393020
+58486,"Picture Rocks Solar, LLC",Pima,Pima,32.369722,-111.242778,PV,1,20.000000,,,46,244,4.653789,below_network,,,,,,
+58501,RE Gillespie 1 LLC,Maricopa,Maricopa,33.026389,-112.665833,PV,1,15.000000,,,12,762,1.872506,below_network,,,,,,
+58516,Union HS at Casa Grande,Pinal,Pinal,32.936944,-111.738611,PV,1,1.600000,,2858,0.48,79,6.212596,below_network,,,,,,
+58517,Vista Grande HS at Casa Grande,Pinal,Pinal,32.891389,-111.713056,PV,1,1.400000,,2768,0.48,387,4.461619,below_network,,,,,,
+58539,Lake Pleasant WTP,Maricopa,Maricopa,33.820556,-112.240000,PV,1,6.500000,,12947,69,234,1.984605,local,234,Hambug Substation,1.984605,224,Raceway Substation,3.700572
+58543,"Gilbert Solar Facility I, LLC",Maricopa,Maricopa,33.355862,-111.802355,PV,1,2.000000,,3810,12.47,256,2.465223,below_network,,,,,,
+58557,Mesquite Generating Station Block 1,Maricopa,Maricopa,33.345000,-112.864167,CA;CT,3,691.600000,,,230;500,179,0.226133,near,179,Mesquite Power Generating Station,0.226133,181,BUS_181,0.396433
+58632,Actus Lend Lease DMAFB,Pima,Pima,32.182500,-110.863333,PV,1,3.000000,,2527,0.48,831,2.050755,below_network,,,,,,
+58708,Phoenix Airport East Economy Lot,Maricopa,Maricopa,33.434500,-111.984200,PV,1,1.100000,,1277,48,431,1.898965,below_network,,,,,,
+58709,Phoenix Airport Rental Car Center,Maricopa,Maricopa,33.430420,-112.044840,PV,1,1.600000,,4405,48,508,1.046978,below_network,,,,,,
+58832,Cogenra - TEP,Pima,Pima,32.101944,-110.813333,PV,1,1.000000,,,13.8,92,3.450854,below_network,,,,,,
+58833,Red Horse 2,Cochise,Cochise,32.286111,-110.088056,PV;WT,2,81.000000,,,345,203,15.265194,distant,203,Winchester Substation,15.265194,670,BUS_670,15.393142
+58842,"Gato Montes Solar, LLC",Pima,Pima,32.102778,-110.819722,PV,1,5.000000,,,13.8,92,3.565215,below_network,,,,,,
+58972,Fort Huachuca Solar PV Project,Cochise,Cochise,31.555278,-110.350000,PV,2,17.700000,,,13.8,72,0.975320,below_network,,,,,,
+59020,Gila Bend Hybrid,Maricopa,Maricopa,32.940833,-112.881389,BA;PV,2,68.000000,,,12.47,374,9.226100,below_network,,,,,,
+59044,Rio Rico Solar,Santa Cruz,Santa Cruz,31.500000,-111.008056,PV,1,6.000000,,,13.2,90,4.775621,below_network,,,,,,
+59168,Avalon Solar,Pima,Pima,32.001389,-110.960556,PV,1,29.000000,,,34.5,65,0.602152,below_network,,,,,,
+59233,Cogeneration 2,Pima,Pima,32.240833,-110.948333,CS,1,5.500000,,,13.8,357,2.903283,below_network,,,,,,
+59338,Gila River Power Block 1,Maricopa,Maricopa,32.975000,-112.694444,CA;CT,3,619.000000,,,230;500,375,0.130270,near,375,Gila River Generating Station,0.130270,263,Gila River Substation,0.183088
+59444,Desert Star Hybrid,Maricopa,Maricopa,33.145000,-112.660000,BA;PV,2,20.000000,,,12,770,1.521029,below_network,,,,,,
+59454,Valencia Solar,Pima,Pima,32.145833,-110.866944,PV,1,10.000000,,,13.8,490,3.313521,below_network,,,,,,
+59455,Tech Park Solar,Pima,Pima,32.097884,-110.815696,PV,1,5.000000,,,13.7,92,2.996794,below_network,,,,,,
+59634,Sandstone Solar,Pinal,Pinal,33.035556,-111.430278,PV,1,45.000000,,,115,630,2.823580,local,630,Sandstone Solar,2.823580,77,BUS_77,3.200083
+59779,Davis Monthan AFB (AZ) West Airfield,Pima,Pima,32.173560,-110.899734,PV,1,12.600000,,,13.8,596,1.679657,below_network,,,,,,
+59784,Gila River Power Block 3,Maricopa,Maricopa,32.975000,-112.694400,CA;CT,3,619.000000,,,230;500,375,0.132482,near,375,Gila River Generating Station,0.132482,263,Gila River Substation,0.179759
+59819,Mohave Electric at Fort Mohave,Mohave,Mohave,34.984300,-114.556500,PV,1,4.400000,,,24.9,780,3.902243,below_network,,,,,,
+60062,Avalon Solar II,Pima,Pima,32.000854,-110.958427,PV,1,16.000000,,,46,65,0.766257,below_network,,,,,,
+60230,Estrella Mountain PV,Maricopa,Maricopa,33.409803,-112.340297,PV,1,1.800000,,3842,1,114,2.138728,below_network,,,,,,
+60285,Red Horse III,Cochise,Cochise,32.135970,-110.051290,PV,1,30.000000,,,345,204,15.573298,distant,203,Winchester Substation,15.653130,670,BUS_670,15.763011
+60307,"Mesquite Solar 2, LLC",Maricopa,Maricopa,33.332777,-112.911388,PV,1,100.000000,,,500,495,1.379420,local,104,Arlington Valley Energy Facility,2.350941,180,BUS_180,5.044733
+60308,"Mesquite Solar 3, LLC",Maricopa,Maricopa,33.347583,-112.936805,PV,1,150.000000,,,500,495,3.120758,local,104,Arlington Valley Energy Facility,4.642854,180,BUS_180,7.200246
+60381,Sulphur Springs,Cochise,Cochise,32.062800,-109.919283,PV,1,20.000000,,,24.9;69,364,2.263481,local,678,Apache Solar 1,2.519362,21,Apache Substation,2.646040
+60413,Bonnybrooke PV,Pinal,Pinal,33.053000,-111.340000,PV,1,50.000000,,,115,628,0.860304,near,628,Bonnybrooke Solar Project,0.860304,29,BUS_29,2.160903
+60467,Red Rock,Maricopa,Pinal,32.551026,-111.289232,BA;PV,2,84.900000,,,115,239,0.806948,near,218,Saguaro Substation,0.821473,75,BUS_75,0.979950
+60603,Jacobson 5 MW Solar,Mohave,Mohave,35.304528,-114.011830,PV,1,4.400000,,,12.47,625,6.586201,below_network,,,,,,
+60684,Amphitheater High School Solar,Pima,Pima,32.269000,-110.975000,PV,1,1.000000,,1833,13.8,64,2.242107,below_network,,,,,,
+60685,Canyon Del Oro High School Solar,Pima,Pima,32.374000,-110.974000,PV,2,1.600000,,2449,0.48;13.8,486,2.170638,below_network,,,,,,
+60768,Gila River Power Block 2,Maricopa,Maricopa,32.975000,-112.694444,CA;CT,3,619.000000,,,230;500,375,0.130270,near,375,Gila River Generating Station,0.130270,263,Gila River Substation,0.183088
+60822,Intel - Ocotillo Campus Solar,Maricopa,Maricopa,33.243261,-111.892354,PV,2,4.200000,,2347,0.48,441,0.758530,below_network,,,,,,
+60827,"Sun Streams, LLC",Maricopa,Maricopa,33.348840,-112.834800,PV,1,160.000000,,,500,769,0.206541,near,518,Sun Streams Project,0.905998,105,Hassayampa Switch Yard,1.614142
+60964,Apache Solar I,Cochise,Cochise,32.068141,-109.890379,BA;PV,3,40.000000,,,69,678,0.681537,near,678,Apache Solar 1,0.681537,21,Apache Substation,0.883441
+60996,Iron Horse Battery Storage Hybrid,Pima,Pima,32.098492,-110.819119,BA;PV,2,12.000000,,,13.8,92,3.086552,below_network,,,,,,
+61104,Pima Community College - East Campus,Pima,Pima,32.146142,-110.990639,PV,1,1.300000,,2778,1,361,1.210728,below_network,,,,,,
+61197,Pima Energy Storage System,Pima,Pima,32.251647,-110.991333,BA,1,10.000000,,,13.8,64,0.229846,below_network,,,,,,
+61199,T0588 Phoenix - AZ,Maricopa,Maricopa,33.447225,-112.217664,PV,1,1.200000,,,0.48,538,1.858884,below_network,,,,,,
+61268,Kayenta Solar Project,Navajo,Navajo,36.771944,-110.263889,PV,2,55.300000,,,24.9;69;400,631,2.134957,local,631,Kayenta PV Solar Substation,2.134957,196,Kayenta Substation,2.731204
+61272,Gray Hawk Solar,Mohave,Mohave,35.363500,-113.897800,PV,1,55.000000,,,69,625,12.564963,local,625,BUS_625,12.564963,162,Cheyenne Substation,21.892293
+61678,Pinal Central Energy Center Hybrid,Pinal,Pinal,32.875697,-111.551111,BA;PV,2,30.000000,,,230,637,0.957819,near,637,BUS_637,0.957819,608,Pinal Central Substation,1.281294
+61861,AES ES GILBERT,Maricopa,Maricopa,33.446804,-111.956261,BA,1,,10.000000,,12.47,363,0.971066,below_network,,,,,,
+62075,Pima Community College,Pima,Pima,32.166494,-110.816669,PV,1,1.100000,,788,36.6,73,2.613447,below_network,,,,,,
+62643,AZ State University - Tempe Campus Solar,Maricopa,Maricopa,33.424279,-111.928220,PV,11,2.100000,0.300000,,0.48,327,0.914897,below_network,,,,,,
+62899,East Line Solar,Pinal,Pinal,32.847030,-111.565072,PV,1,100.000000,,,230,828,2.334043,local,828,BUS_828,2.334043,637,BUS_637,2.538404
+62964,El Sol BESS,Maricopa,Maricopa,33.568000,-112.305917,BA,1,50.000000,,,12.47,265,0.086265,below_network,,,,,,
+63114,Mohave County Wind Farm,Mohave,Mohave,35.791142,-114.504504,WT,1,350.000000,,,345,296,7.455481,local,296,BUS_296,7.455481,704,BUS_704,7.580240
+63349,OE_AZ1,La Paz,La Paz,33.776667,-113.656111,PV,1,32.500000,,,115,125,29.868155,distant,582,BUS_582,88.700635,706,Arlington Valley Solar Energy II Project,92.303200
+63440,Sun Streams 2,Maricopa,Maricopa,33.320406,-112.816771,PV,1,150.000000,,,500,706,2.525909,local,147,Redhawk Power Station,3.077944,518,Sun Streams Project,3.860244
+63476,Saint Solar,Pinal,Pinal,32.866276,-111.502402,PV,1,100.000000,,,230,391,1.102312,local,391,BUS_391,1.102312,606,Saint Energy Storage II LLC,1.197205
+63531,Pima Community College NW,Pima,Pima,32.343491,-111.027860,PV,1,1.300000,,3047,0.48,360,3.253283,below_network,,,,,,
+63554,Mohave Electric Cooperative at Joy Lane,Mohave,Mohave,34.984300,-114.556500,PV,1,10.900000,,,24.9,780,3.902243,below_network,,,,,,
+64384,Amazon TUS2,Pima,Pima,32.129416,-110.838888,PV,1,2.600000,,5541,0.48,831,5.209275,below_network,,,,,,
+64404,Mesa Carport PV,Maricopa,Maricopa,33.347000,-111.602000,PV,2,4.600000,,,12.47,589,0.351741,below_network,,,,,,
+64426,Wilmot Energy Center LLC,Pima,Pima,32.043502,-110.892676,BA;PV,2,160.000000,,,115,681,0.299931,local,22,Nogales Tap Substation,3.442700,361,Del Bac Substation,13.621851
+64566,"Central Line Solar, LLC",Pinal,Pinal,32.834322,-111.568030,PV,1,100.000000,,,230,828,3.726052,local,828,BUS_828,3.726052,637,BUS_637,3.971469
+64580,Broadway 2 - Tucson Phase II,Pima,Pima,32.248170,-111.261100,PV,1,3.000000,,2071,24.9,556,1.870441,below_network,,,,,,
+65185,Broadway 3 - Tucson Phase I,Pima,Pima,32.248170,-111.261110,PV,1,1.000000,,1628,0.48,556,1.871382,below_network,,,,,,
+65956,Storey Solar and Storage,Pinal,Pinal,32.888200,-111.497800,BA;PV,2,210.000000,,,230,830,1.443037,local,830,Storey Solar Energy Center,1.443037,391,BUS_391,1.982113
+65962,"Mesquite Solar 4, LLC",Maricopa,Maricopa,33.326467,-112.918950,BA;PV,2,62.500000,,,230,495,2.355609,local,495,Mesquite Solar 1,2.355609,179,Mesquite Power Generating Station,5.721638
+65963,"Mesquite Solar 5, LLC",Maricopa,Maricopa,33.325200,-112.918000,BA;PV,2,120.000000,,,230,495,2.419090,local,495,Mesquite Solar 1,2.419090,179,Mesquite Power Generating Station,5.693389
+65972,Raptor Ridge,Pima,Pima,32.146944,-110.878056,PV,1,12.500000,,,13.8;46,490,2.288460,below_network,,,,,,
+66001,Chevelon Butte Wind Farm,Coconino,Coconino,34.681496,-110.801732,WT,1,238.200000,,,345,799,0.185213,near,799,BUS_799,0.185213,213,BUS_213,8.999223
+66110,Babbitt Ranch Energy Center,Coconino,Coconino,35.627731,-111.867942,WT,1,,163.000000,,500,686,39.370397,distant,686,BUS_686,39.370397,210,BUS_210,39.481255
+66125,"West Line Solar, LLC",Pinal,Pinal,32.755900,-111.554800,PV,1,100.000000,,,230,341,2.664031,local,828,BUS_828,12.485445,637,BUS_637,12.550211
+66263,Eleven Mile Solar Center,Pinal,Pinal,32.860970,-111.591910,BA;PV,2,600.000000,,667725,230,81,1.281837,local,81,BUS_81,1.281837,828,BUS_828,2.357556
+66333,Superstition Energy Storage,Maricopa,Maricopa,33.358980,-111.831110,BA,1,,90.000000,,230,256,0.271731,near,255,Corbell Substation,0.279600,7,Rogers Substation,7.931832
+66334,Sierra Estrella Energy Storage,Maricopa,Maricopa,33.410802,-112.313800,BA,1,250.000000,,,230,116,0.294394,near,115,Rudd Substation,0.336428,521,BUS_521,5.168729
+66627,Sonoran Solar Energy,Maricopa,Maricopa,33.248767,-112.542402,BA;PV,2,750.000000,,,500,710,2.746498,local,710,Sonoran Solar Project,2.746498,106,Jojoba Switchyard,7.514677
+66636,McFarland A Solar and Storage,Yuma,Yuma,32.951288,-113.490521,BA;PV,2,300.000000,,,500,771,0.273838,near,771,McFarland Substation,0.273838,176,Hoodoo Wash Switchyard,0.361311
+66716,Saint Energy Storage II LLC,Pinal,Pinal,32.869510,-111.514226,BA,1,100.000000,,,230,606,0.541110,near,606,Saint Energy Storage II LLC,0.541110,391,BUS_391,0.599053
+66925,SR McNeal,Cochise,Cochise,31.555100,-109.701300,BA;PV,2,40.000000,,,69,808,0.351491,near,808,SR McNeal,0.351491,12,Webb Substation,19.352046
+67176,Chevelon Butte Phase 2,Coconino,Coconino,34.682100,-110.803000,WT,1,216.000000,,,345,799,0.061617,near,799,BUS_799,0.061617,213,BUS_213,9.133353
+67178,Mohave Energy - Hybrid,Mohave,Mohave,34.993330,-114.548432,BA;PV,2,32.600000,,,24.9,780,3.138872,below_network,,,,,,
+67285,Sun Streams 3,Maricopa,Maricopa,33.331667,-112.811944,BA;PV,2,430.000000,,,525,769,2.698232,no_modeled_voltage,,,,,,
+67821,TJX Tucson,Pima,Pima,32.125000,-110.913919,PV,1,1.000000,,,0.48,490,3.578519,below_network,,,,,,
+67824,TJX Phoenix,Maricopa,Maricopa,33.418481,-112.178067,PV,1,2.900000,,,0.48,211,0.938799,below_network,,,,,,
+67964,Agave,Maricopa,Maricopa,33.323890,-112.839720,PV,1,150.000000,,,500,147,1.338707,local,147,Redhawk Power Station,1.338707,581,BUS_581,2.411129
+68433,Banner Solar Ironwood,Pinal,Pinal,33.213142,-111.566901,PV,1,1.400000,,,0.48,442,1.946518,below_network,,,,,,
+68623,Amazon Goodyear,Maricopa,Maricopa,33.494749,-112.431115,PV,1,2.400000,,4528,12.47,487,1.168300,below_network,,,,,,
