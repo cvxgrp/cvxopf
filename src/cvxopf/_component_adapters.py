@@ -53,8 +53,7 @@ from cvxopf.generator import DispatchableGenerator
 from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 
 
 def _array(prepared: Mapping[str, object], key: str) -> np.ndarray:
@@ -1115,7 +1114,7 @@ NONDISPATCHABLE_ADAPTER = ComponentAdapter[NondispatchableUnit, NondispatchableI
 
 
 def _storage_prepare(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     inputs: None,
     context: PreparationContext,
 ) -> Mapping[str, object]:
@@ -1137,7 +1136,7 @@ def _storage_metadata(
 
 
 def _storage_variable_specs(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: StepContext,
 ) -> tuple[VariableSpec, ...]:
@@ -1150,7 +1149,7 @@ def _storage_variable_specs(
 
 
 def _storage_injections(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1174,7 +1173,7 @@ def _storage_injections(
 
 
 def _storage_operating_constraints(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1197,7 +1196,7 @@ def _storage_operating_constraints(
 
 
 def _storage_step_cost(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1215,7 +1214,7 @@ def _storage_cost_coordinates(
 
 
 def _storage_horizon(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variable_history: Mapping[str, Sequence[cp.Variable]],
     context: HorizonContext,
@@ -1233,7 +1232,7 @@ def _storage_horizon(
 
 
 def _storage_vectorized_variable_specs(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: VectorizedContext,
 ) -> tuple[HorizonVariableSpec, ...]:
@@ -1275,7 +1274,7 @@ def _storage_vectorized_variable_specs(
 
 
 def _storage_vectorized_assembly(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: VectorizedContext,
@@ -1320,7 +1319,7 @@ def _storage_vectorized_assembly(
     )
 
 
-STORAGE_AC = FormulationAdapter[StorageUnitIdeal](
+STORAGE_AC = FormulationAdapter[Storage](
     capability=FormulationCapability.ACTIVE,
     variable_specs=_storage_variable_specs,
     injections=_storage_injections,
@@ -1331,7 +1330,7 @@ STORAGE_AC = FormulationAdapter[StorageUnitIdeal](
     vectorized_variable_specs=_storage_vectorized_variable_specs,
     vectorized_assembly=_storage_vectorized_assembly,
 )
-STORAGE_DC = FormulationAdapter[StorageUnitIdeal](
+STORAGE_DC = FormulationAdapter[Storage](
     capability=FormulationCapability.ACTIVE,
     variable_specs=_storage_variable_specs,
     injections=_storage_injections,
@@ -1341,7 +1340,7 @@ STORAGE_DC = FormulationAdapter[StorageUnitIdeal](
     vectorized_variable_specs=_storage_vectorized_variable_specs,
     vectorized_assembly=_storage_vectorized_assembly,
 )
-STORAGE_ADAPTER = ComponentAdapter[StorageUnitIdeal, None](
+STORAGE_ADAPTER = ComponentAdapter[Storage, None](
     name="storage",
     prepare=_storage_prepare,
     metadata=_storage_metadata,
@@ -1355,7 +1354,7 @@ STORAGE_ADAPTER = ComponentAdapter[StorageUnitIdeal, None](
 
 
 def _lossy_storage_prepare(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     inputs: None,
     context: PreparationContext,
 ) -> Mapping[str, object]:
@@ -1381,7 +1380,7 @@ def _lossy_storage_variable_names(formulation: Formulation) -> tuple[str, ...]:
 
 
 def _lossy_storage_variable_specs(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: StepContext,
 ) -> tuple[VariableSpec, ...]:
@@ -1391,7 +1390,7 @@ def _lossy_storage_variable_specs(
 
 
 def _lossy_storage_injections(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1403,7 +1402,7 @@ def _lossy_storage_injections(
 
 
 def _lossy_storage_operating_constraints(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1416,7 +1415,7 @@ def _lossy_storage_operating_constraints(
 
 
 def _lossy_storage_step_cost(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
@@ -1442,7 +1441,7 @@ def _lossy_storage_cost_coordinates(
 
 
 def _lossy_storage_horizon_contribution(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     constraints: Sequence[cp.Constraint],
     terminal_soc: cp.Expression,
 ) -> HorizonContribution:
@@ -1457,7 +1456,7 @@ def _lossy_storage_horizon_contribution(
 
 
 def _lossy_storage_horizon(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variable_history: Mapping[str, Sequence[cp.Variable]],
     context: HorizonContext,
@@ -1474,7 +1473,7 @@ def _lossy_storage_horizon(
 
 
 def _lossy_storage_vectorized_variable_specs(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: VectorizedContext,
 ) -> tuple[HorizonVariableSpec, ...]:
@@ -1488,7 +1487,7 @@ def _lossy_storage_vectorized_variable_specs(
 
 
 def _lossy_storage_vectorized_assembly(
-    units: Sequence[StorageUnitLossy],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: VectorizedContext,
@@ -1513,7 +1512,7 @@ def _lossy_storage_vectorized_assembly(
     )
 
 
-LOSSY_STORAGE_ACTIVE = FormulationAdapter[StorageUnitLossy](
+LOSSY_STORAGE_ACTIVE = FormulationAdapter[Storage](
     capability=FormulationCapability.ACTIVE,
     variable_specs=_lossy_storage_variable_specs,
     injections=_lossy_storage_injections,
@@ -1524,7 +1523,7 @@ LOSSY_STORAGE_ACTIVE = FormulationAdapter[StorageUnitLossy](
     vectorized_variable_specs=_lossy_storage_vectorized_variable_specs,
     vectorized_assembly=_lossy_storage_vectorized_assembly,
 )
-LOSSY_STORAGE_ADAPTER = ComponentAdapter[StorageUnitLossy, None](
+LOSSY_STORAGE_ADAPTER = ComponentAdapter[Storage, None](
     name="lossy_storage",
     prepare=_lossy_storage_prepare,
     metadata=_lossy_storage_metadata,
@@ -1839,14 +1838,23 @@ def component_requests(
     load_units: Sequence[Load] = (),
     load_inputs: LoadInputs | None = None,
     load_participates_when_empty: bool = False,
-    storage_units: Sequence[StorageUnitIdeal] = (),
-    lossy_storage_units: Sequence[StorageUnitLossy] = (),
+    storage_units: Sequence[Storage] = (),
+    lossy_storage_units: Sequence[Storage] = (),
     nondispatchable_units: Sequence[NondispatchableUnit] = (),
     nondispatchable_inputs: NondispatchableInputs | None = None,
     hvdc_links: Sequence[HVDCLink] = (),
     hvdc_inputs: HVDCInputs | None = None,
 ) -> tuple[ComponentRequest, ...]:
     """Return the common ordered registry for one formulation build."""
+    ideal, lossy = [], []
+    for unit in storage_units:
+        if unit.has_losses:
+            lossy.append(unit)
+        else:
+            ideal.append(unit)
+    if ideal and lossy:
+        storage._validate_device_ids(storage_units)
+    lossy.extend(lossy_storage_units)
     hvdc_capability = (
         FormulationCapability.NULL
         if formulation == "singlenode_dc"
@@ -1868,12 +1876,12 @@ def component_requests(
         ),
         ComponentRequest(
             STORAGE_ADAPTER,
-            tuple(storage_units),
+            tuple(ideal),
             required_capability=FormulationCapability.ACTIVE,
         ),
         ComponentRequest(
             LOSSY_STORAGE_ADAPTER,
-            tuple(lossy_storage_units),
+            tuple(lossy),
             required_capability=FormulationCapability.ACTIVE,
         ),
         ComponentRequest(

@@ -1,7 +1,7 @@
 """
 Energy storage system model for AC-OPF and DC-OPF.
 
-This module contains the StorageUnitIdeal dataclass and validation/helpers
+This module contains the Storage dataclass and validation/helpers
 for integrating lossless energy storage devices into OPF problems.
 
 Storage devices are bus-connected inverters with:
@@ -12,10 +12,10 @@ Storage devices are bus-connected inverters with:
 
 Import chain:
   storage.py  →  cvxpy, numpy, stdlib (no cvxopf imports)
-  problem.py  →  storage.py   (imports StorageUnitIdeal, re-exports for public API)
-  ac_problem.py → storage.py  (imports StorageUnitIdeal, _validate_storage,
+  problem.py  →  storage.py   (imports Storage, re-exports for public API)
+  ac_problem.py → storage.py  (imports Storage, _validate_storage,
                               _make_storage_incidence_matrix)
-  dc_problem.py → storage.py  (imports StorageUnitIdeal, _validate_storage,
+  dc_problem.py → storage.py  (imports Storage, _validate_storage,
                               _make_storage_incidence_matrix)
 
 No circularity.
@@ -23,7 +23,7 @@ No circularity.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import cvxpy as cp
@@ -34,14 +34,14 @@ import cvxpy as cp
 # ---------------------------------------------------------------------------
 
 @dataclass
-class StorageUnitIdeal:
+class Storage:
     """
-    Parameters for a single lossless (ideal) energy storage device.
+    Parameters for one energy storage device passed through `storage=`.
 
     The operating set is a circle in real-reactive power space (AC) or
-    a symmetric real power bound (DC). Charge and discharge efficiency
-    are assumed to be 1.0. For lossy storage, see StorageUnitLossy in
-    storage_lossy.py.
+    a symmetric real power bound (DC). Unit efficiencies and zero
+    self-discharge use the ideal signed-power model. A conversion or
+    self-discharge loss selects separate charge and discharge powers.
 
     The time step duration delta is a property of the problem's time
     discretisation, not of the storage device. Pass it via the delta=
@@ -63,13 +63,20 @@ class StorageUnitIdeal:
     initial_soc : float
         Initial state of charge q_start (MWh). Must satisfy
         0 <= initial_soc <= capacity.
+    charge_efficiency, discharge_efficiency : float, optional
+        Fraction of charging power stored and fraction of withdrawn power
+        delivered to the grid, respectively. Each is in (0, 1] and defaults to 1.
+    self_discharge_per_month : float, optional
+        Fraction of stored energy lost per 730-hour month, in [0, 1).
+        Defaults to zero.
     aging_weight : float
         Weight lambda on the L1 battery cycling penalty in the objective:
             delta * lambda * sum_t |b_t|
         Penalises real power cycling to extend battery lifetime.
         Reactive power is not penalised.
         Units are objective units/MWh of one-way throughput.
-        Default 1e-2. Set to 0.0 for zero-cost storage.
+        Default 1e-2. Ideal storage permits zero. Lossy storage requires a
+        positive weight on the sum of charging and discharging powers.
         Reference: Nnorom et al., "Aging-Aware Battery Control via Convex
         Optimization," Optimization and Engineering, 27:1303-1326, 2026.
     terminal_soc : float | None
@@ -101,6 +108,9 @@ class StorageUnitIdeal:
     apparent_power_rating: float
     capacity:              float
     initial_soc:           float
+    charge_efficiency:     float = field(default=1.0, kw_only=True)
+    discharge_efficiency:  float = field(default=1.0, kw_only=True)
+    self_discharge_per_month: float = field(default=0.0, kw_only=True)
     aging_weight:          float = 1e-2
     terminal_soc:          float | None = None
     terminal_constraint:   str | None = None
@@ -108,21 +118,44 @@ class StorageUnitIdeal:
     terminal_weight:       float | None = None
     device_id:             str | None = None
 
+    @property
+    def has_losses(self) -> bool:
+        """Whether this device needs the split charge/discharge model."""
+        return (self.charge_efficiency != 1.0 or self.discharge_efficiency != 1.0
+                or self.self_discharge_per_month != 0.0)
+
+
+class StorageUnitIdeal(Storage):
+    """Compatibility name for the original ideal-storage constructor."""
+
 
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
+
+def _validate_device_ids(storage_units) -> None:
+    """Require unique, nonempty explicit identifiers in a storage fleet."""
+    explicit_ids: set[str] = set()
+    for i, unit in enumerate(storage_units):
+        if unit.device_id is None:
+            continue
+        if not isinstance(unit.device_id, str) or not unit.device_id.strip():
+            raise ValueError(f"Storage unit {i}: device_id must be a nonempty string when supplied")
+        if unit.device_id in explicit_ids:
+            raise ValueError(f"Storage unit {i}: duplicate device_id {unit.device_id!r}")
+        explicit_ids.add(unit.device_id)
+
 
 def _validate_storage(
     storage_units: list,
     ext_bus_ids: set,
 ) -> None:
     """
-    Validate a list of StorageUnitIdeal objects.
+    Validate the physical parameters shared by all storage devices.
 
     Parameters
     ----------
-    storage_units : list[StorageUnitIdeal]
+    storage_units : list[Storage]
     ext_bus_ids : set of int
         Set of valid external bus IDs from the case bus table.
 
@@ -142,24 +175,8 @@ def _validate_storage(
     if storage_units is None or len(storage_units) == 0:
         return
     
-    explicit_ids: set[str] = set()
+    _validate_device_ids(storage_units)
     for i, unit in enumerate(storage_units):
-        if unit.device_id is not None:
-            if (
-                not isinstance(unit.device_id, str)
-                or not unit.device_id.strip()
-            ):
-                raise ValueError(
-                    f"Storage unit {i}: device_id must be a nonempty string "
-                    "when supplied"
-                )
-            if unit.device_id in explicit_ids:
-                raise ValueError(
-                    f"Storage unit {i}: duplicate device_id "
-                    f"{unit.device_id!r}"
-                )
-            explicit_ids.add(unit.device_id)
-
         numeric_fields = {
             "apparent_power_rating": unit.apparent_power_rating,
             "capacity": unit.capacity,
@@ -274,7 +291,7 @@ def _validate_storage(
 
 
 def _storage_device_identity(
-    storage_units: list[StorageUnitIdeal],
+    storage_units: list[Storage],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Resolve aligned IDs and mark which identities were supplied explicitly.
 
@@ -331,7 +348,7 @@ def _make_storage_incidence_matrix(
 
     Parameters
     ----------
-    storage_units : list[StorageUnitIdeal]
+    storage_units : list[Storage]
     nb : int
         Number of buses (internal).
     ext_to_int : dict | None

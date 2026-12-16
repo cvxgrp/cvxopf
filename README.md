@@ -193,14 +193,14 @@ battery's initial energy at the end of the horizon.
 import numpy as np
 import pandas as pd
 
-from cvxopf import StorageUnitIdeal, build_opf_multistep, extract_results
+from cvxopf import Storage, build_opf_multistep, extract_results
 from cvxopf.testcases import case9
 
 case = case9()
 scales = [0.8, 1.0, 1.2]
 df_P = pd.DataFrame(np.outer(scales, case["bus"][:, 2]))
 df_Q = pd.DataFrame(np.outer(scales, case["bus"][:, 3]))
-battery = StorageUnitIdeal(
+battery = Storage(
     bus=5,
     apparent_power_rating=50.0,  # MVA
     capacity=100.0,              # MWh

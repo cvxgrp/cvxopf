@@ -64,7 +64,7 @@ from cvxopf._component_adapters import (
 )
 from cvxopf.load import Load
 from cvxopf.storage import (
-    StorageUnitIdeal,
+    Storage,
 )
 from cvxopf.nondispatchable import (
     NondispatchableUnit,
@@ -454,7 +454,7 @@ def _make_step_constraints(
 def _build_ac_single(
     case: dict,
     options,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     *,
@@ -758,7 +758,7 @@ def _build_ac_multistep(
     T: int,
     options,
     coupling_constraints: list,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     df_nd: pd.DataFrame | None = None,

@@ -31,6 +31,7 @@ from cvxopf import (
     OPFBuild,
     NumericalPreparation,
     TemporalAssembly,
+    Storage,
     StorageUnitIdeal,
     build_opf_multistep,
     extract_results,
@@ -273,7 +274,12 @@ def _fingerprint_value(value: object) -> object:
             "sha256": sha256(array.tobytes(order="C")).hexdigest(),
         }
     if is_dataclass(value) and not isinstance(value, type):
-        return _fingerprint_value(asdict(value))
+        fields = asdict(value)
+        if isinstance(value, Storage) and not value.has_losses:
+            # Preserve historical ideal-storage fingerprints with neutral defaults.
+            for name in ("charge_efficiency", "discharge_efficiency", "self_discharge_per_month"):
+                del fields[name]
+        return _fingerprint_value(fields)
     if isinstance(value, Mapping):
         return {
             str(key): _fingerprint_value(item)

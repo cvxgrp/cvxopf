@@ -54,8 +54,8 @@ Dispatch depends on the physical system and its costs:
 - load and renewable availability;
 - network limits and either physical AC losses or a documented DC loss proxy;
 - storage dynamics, cycling cost, and terminal policy (with ideal efficiency
-  in `StorageUnitIdeal`, or conversion and self-discharge losses in
-  `StorageUnitLossy`);
+  in ideal batteries, or conversion and self-discharge losses configured on
+  `Storage`);
 - load-shedding cost; and
 - the energy already stored at the start of each interval.
 
@@ -666,7 +666,7 @@ depleting storage on day 1.
 import numpy as np
 import pandas as pd
 from cvxopf.testcases import case9
-from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+from cvxopf import Storage, build_opf_multistep
 from cvxopf.results import extract_results
 
 ppc     = case9()
@@ -678,7 +678,7 @@ scales = [0.8, 1.0, 1.2]
 df_P   = pd.DataFrame(np.outer(scales, Pd_base))
 df_Q   = pd.DataFrame(np.outer(scales, Qd_base))
 
-unit = StorageUnitIdeal(
+unit = Storage(
     bus=5,
     apparent_power_rating=50.0,  # MVA
     capacity=100.0,              # MWh
@@ -731,14 +731,23 @@ For its input, SoC, and charge/discharge figure, run with `uv run --extra notebo
 and add `--plot` (interactive) or `--save-plot battery.png` (headless export).
 Plotting reuses the printed results without additional solves.
 
-Use `StorageUnitLossy` with the separate `lossy_storage=` argument on
-`build_opf` or `build_opf_multistep`. It can coexist with ideal batteries
-passed through `storage=`. Both use the same power/energy units and terminal
-policy fields described above. Lossy batteries additionally require:
+Pass all batteries through `storage=`. Each `Storage` accepts three independent
+keyword arguments. The charge and discharge efficiencies default to 1 and
+must be in (0, 1]. The monthly self-discharge fraction defaults to 0 and must
+be in [0, 1), using a 730-hour month. Any physical loss selects the split
+charge/discharge model, which requires a positive `aging_weight` (default 0.01).
 
-- `charge_efficiency` and `discharge_efficiency`, each in (0, 1];
-- `self_discharge_per_month` in [0, 1), with a fixed 730-hour month; and
-- a strictly positive `aging_weight`, defaulting to 0.01 cost units/MWh.
+```python
+ideal = Storage(bus=5, apparent_power_rating=10, capacity=40, initial_soc=20)
+lossy = Storage(bus=7, apparent_power_rating=10, capacity=40, initial_soc=20,
+                charge_efficiency=0.95)
+build = build_opf_multistep(ppc, df_P, df_Q, T=T, storage=[ideal, lossy])
+```
+
+Ideal results use `b` and `soc`. Lossy results use `ls_b` and `ls_soc`.
+Columns preserve input order within each group. The original constructors
+and `lossy_storage=` input are supported for existing callers. Entries supplied
+through `lossy_storage=` always use the split model.
 
 For interval duration `delta`, the retained fraction of initial interval
 energy is `r = (1 - self_discharge_per_month)**(delta/730)`. Nonnegative
@@ -776,8 +785,9 @@ second solve.
 
 ### Numerical preparation for lossy batteries
 
-Use the same [build-time preparation options](#opt-in-numerical-preparation-and-ac-objective-assembly)
-with `lossy_storage=`, and solve through `build.solve()`.
+Pass batteries through `storage=`, select the
+[build-time preparation options](#opt-in-numerical-preparation-and-ac-objective-assembly),
+and solve through `build.solve()`.
 `NumericalPreparation()` remains disabled by default.
 
 | Option | AC | SOCP | Lossy DC / single-node DC |

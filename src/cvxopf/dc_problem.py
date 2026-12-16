@@ -90,9 +90,8 @@ from cvxopf._component_adapters import (
 )
 from cvxopf.load import Load, loads_from_matpower
 from cvxopf.storage import (
-    StorageUnitIdeal,
+    Storage,
 )
-from cvxopf.storage_lossy import StorageUnitLossy
 from cvxopf.nondispatchable import (
     NondispatchableUnit,
 )
@@ -129,7 +128,7 @@ RATE_A = 5
 def _parse_dc_case(
     case: dict,
     options,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     hvdc: list[HVDCLink] | None = None,
@@ -142,7 +141,7 @@ def _parse_dc_case(
     is_multistep: bool = False,
     loads: list[Load] | None = None,
     load_participates_when_empty: bool = False,
-    lossy_storage: list[StorageUnitLossy] | None = None,
+    lossy_storage: list[Storage] | None = None,
 ) -> dict:
     """
     Validate, reindex, and extract all numpy data needed for DC OPF.
@@ -293,7 +292,7 @@ def _make_dc_step_cost(
 def _build_lossy_dc_single(
     case: dict,
     options,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     *,
@@ -430,7 +429,7 @@ def _build_lossy_dc_multistep(
     T: int,
     options,
     coupling_constraints: list,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     df_nd: pd.DataFrame | None = None,
@@ -607,7 +606,7 @@ def _build_lossy_dc_vectorized(
     T: int,
     options,
     coupling_constraints: list,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     df_nd: pd.DataFrame | None = None,

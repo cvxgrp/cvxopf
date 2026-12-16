@@ -26,15 +26,15 @@ from contextlib import AbstractContextManager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Sequence
 
 import numpy as np
 import pandas as pd
 import cvxpy as cp
 
 # Import storage and nondispatchable types for public API
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage, StorageUnitIdeal as StorageUnitIdeal
+from cvxopf.storage_lossy import StorageUnitLossy as StorageUnitLossy
 from cvxopf.nondispatchable import (
     NondispatchableUnit,
     _parse_nd_timeseries,
@@ -581,8 +581,8 @@ def build_opf(
     *,
     formulation: str = "ac",
     options: OPFOptions | None = None,
-    storage: list[StorageUnitIdeal] | None = None,
-    lossy_storage: list[StorageUnitLossy] | None = None,
+    storage: Sequence[Storage] | None = None,
+    lossy_storage: Sequence[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     hvdc: list[HVDCLink] | None = None,
@@ -628,13 +628,12 @@ def build_opf(
         threshold to zero for construction and solving. True uses the caller's
         threshold. Sparse P/Q storage is independent. Unrelated concurrent
         CVXPY calls must run in separate processes because this setting is global.
-    storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance.
-    lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge. If None, none are modelled.
-        Supported only with the default numerical-preparation policy.
+    storage : sequence of Storage, optional
+        Batteries with optional charge/discharge efficiencies and monthly
+        self-discharge. Ideal and lossy units may be mixed in one sequence.
+    lossy_storage : sequence of Storage, optional
+        Compatibility input that selects separate charge and discharge powers
+        for every supplied unit, including units with neutral efficiencies.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over the interval, is passed to every component's temporal
@@ -696,8 +695,8 @@ def build_opf_multistep(
     formulation: str = "ac",
     options: OPFOptions | None = None,
     coupling_constraints: list[cp.Constraint] | None = None,
-    storage: list[StorageUnitIdeal] | None = None,
-    lossy_storage: list[StorageUnitLossy] | None = None,
+    storage: Sequence[Storage] | None = None,
+    lossy_storage: Sequence[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     df_nd: pd.DataFrame | None = None,
@@ -767,15 +766,12 @@ def build_opf_multistep(
     ac_initialization : {"default", "socp"}, optional
         For AC, "socp" solves a matched SOCP to seed IPOPT on each call to
         build.solve(). Requires no caller-supplied coupling constraints.
-    storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance. Storage SoC
-        dynamics are automatically added as coupling constraints.
-    lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge; SoC dynamics are added
-        automatically. Supported only with the default
-        numerical-preparation policy.
+    storage : sequence of Storage, optional
+        Batteries with optional charge/discharge efficiencies and monthly
+        self-discharge. Each unit uses its corresponding state-of-charge dynamics.
+    lossy_storage : sequence of Storage, optional
+        Compatibility input that selects separate charge and discharge powers
+        for every supplied unit, including units with neutral efficiencies.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over each interval, is passed to every component's temporal

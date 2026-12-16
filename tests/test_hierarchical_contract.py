@@ -24,6 +24,7 @@ from cvxopf import (
     OPFOptions,
     OuterPlanRecord,
     ShiftedRecoveryConfig,
+    Storage,
     StorageUnitIdeal,
     ExecutedIntervalRecord,
     gen_from_matpower,
@@ -512,6 +513,12 @@ class TestSolveConfiguration:
 
 
 class TestInputs:
+    def test_unified_storage_requires_ideal_parameters_for_hierarchy(self):
+        battery = Storage(7, 10, 20, 10, device_id="battery")
+        assert _inputs(storage=(battery,)).storage == (battery,)
+        with pytest.raises(ValueError, match="requires ideal storage"):
+            _inputs(storage=(replace(battery, self_discharge_per_month=0.01),))
+
     def test_inputs_copy_case_options_devices_and_frames(self):
         case = case9()
         frame = pd.DataFrame([[90.0], [95.0]], columns=["load-5"])

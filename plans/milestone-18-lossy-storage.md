@@ -299,10 +299,11 @@ governing milestone plan.
 
 ### 11.1 Device and energy dynamics
 
-Public dataclass `StorageUnitLossy` in its own component module
-`storage_lossy.py`. Fields are those of `StorageUnitIdeal` (`bus`,
+The public dataclass `Storage` takes optional loss parameters through
+`storage=`. The original `StorageUnitLossy` constructor and `lossy_storage=`
+input also select the split model when used together. Shared fields include `bus`,
 `apparent_power_rating`, `capacity`, `initial_soc`, `aging_weight`, the
-Milestone 12 terminal fields, `device_id`) with identical semantics, plus:
+Milestone 12 terminal fields and `device_id`. Loss parameters are:
 
 - `charge_efficiency` in (0, 1];
 - `discharge_efficiency` in (0, 1];

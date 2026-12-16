@@ -417,14 +417,14 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | Field | Type | Description |
 |---|---|---|
 | `prob` | `cp.Problem` | The CVXPY problem |
-| `variables` | dict | Named CVXPY variables. AC keys depend on `sparse_pq` (`P_vec`/`Q_vec` or `P`/`Q`); SOCP uses `w`, `W_re`, `W_im`. Storage adds `b`, `b_q` (AC/SOCP), `soc` as `cp.Variable (ns,)` single-step, time-last arrays by default multistep (`soc` includes the initial boundary), or lists in explicit stepwise mode. Nondispatchable units add `p_nd`, `q_nd` (AC/SOCP) in the same layouts. All storage keys are absent when `storage=None`; all ND keys are absent when `nondispatchable=None`. Lossy storage adds `ls_p_ch`, `ls_p_dis`, `ls_b_q` (AC/SOCP), and `ls_soc` in the same layouts, absent when `lossy_storage=None`. |
+| `variables` | dict | Named CVXPY variables. AC keys depend on `sparse_pq` (`P_vec`/`Q_vec` or `P`/`Q`); SOCP uses `w`, `W_re`, `W_im`. Storage adds `b`, `b_q` (AC/SOCP), `soc` as `cp.Variable (ns,)` single-step, time-last arrays by default multistep (`soc` includes the initial boundary), or lists in explicit stepwise mode. Nondispatchable units add `p_nd`, `q_nd` (AC/SOCP) in the same layouts. Device keys appear when that family is present. Batteries with losses add `ls_p_ch`, `ls_p_dis`, `ls_b_q` (AC/SOCP), and `ls_soc` in the same layouts. |
 | `data` | dict | Pre-computed numpy arrays and metadata. When storage is present, adds `ns`, `Cs`, `storage_bus`, `storage_apparent_power_rating`, `storage_capacity`, `storage_initial_soc`, `storage_device_ids`, `storage_device_id_is_explicit`, `storage_aging_weight`, `storage_delta`. When nondispatchable is present, adds `nnd`, `Cnd`, `nd_bus`, `nd_apparent_power_rating`, and either `nd_p_available` (single-step) or `nd_available` (multistep). `storage_bus` and `nd_bus` always use formulation-internal indexing; singlenode therefore uses collapsed bus `0`. Detection: `"ns" in build.data` for storage; `"n_ls" in build.data` for lossy storage; `"nnd" in build.data` for nondispatchable. Empty component lists are normally absent; explicit `loads=[]` is the deliberate exception and publishes a complete zero-load schema. |
 | `formulation` | str | `"ac"`, `"socp"`, `"lossy_dc"`, or `"singlenode_dc"` |
 | `is_convex` | bool | Drives solver defaults in `solve()` |
 | `numerical_preparation` | `NumericalPreparation` | Immutable build-time policy snapshot; changing options requires rebuilding |
 | `preparation_evidence` | `PreparationEvidence` or None | Latest native/restoration diagnostics; not an automatic physical-acceptance certificate |
 
-### `StorageUnitIdeal` fields
+### `Storage` fields
 
 | Field | Type | Default | Description |
 |---|---|---|---|
@@ -435,17 +435,16 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | `aging_weight` | float | 1e-2 | L1 cycling penalty weight λ (objective units/MWh); 0.0 = zero-cost storage |
 | `device_id` | str or None | None | Stable cross-build identity when supplied. Omitted IDs receive collision-safe build-local positional labels and are marked non-explicit in metadata. |
 
-`delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
+`delta` (hours per time step) is **not** a field on `Storage`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
 
-### `StorageUnitLossy` fields
+### Optional losses on `Storage`
 
-Passed as `lossy_storage=`, separately from `storage=`. Shares the
-`StorageUnitIdeal` fields and semantics (`bus`, `apparent_power_rating`,
-`capacity`, `initial_soc`, terminal policy fields, `device_id`), except that
-`aging_weight` must be strictly positive. Adds required fields
-`charge_efficiency` and `discharge_efficiency` in (0, 1] and
-`self_discharge_per_month` in [0, 1), with a month of 730 hours. Model (see
+Pass batteries through `storage=`. The keyword-only parameters
+`charge_efficiency` and `discharge_efficiency` default to 1, and
+`self_discharge_per_month` defaults to 0. Any physical loss selects the split
+model and requires a positive `aging_weight`. The legacy `lossy_storage=`
+argument selects that model for all its units. Model (see
 `plans/milestone-18-lossy-storage.md`, Section 11): nonnegative `ls_p_ch` and
 `ls_p_dis` and net injection `p_dis - p_ch` subject to the ideal operating
 set (AC/SOCP circle with `ls_b_q`, DC `|b| <= S`) and no mode constraint,
@@ -507,7 +506,7 @@ the public hierarchical-control boundary. Package-level exports in
 independent of one another. The principal dependency direction is:
 
 ```
-problem.py    →  storage.py              (StorageUnitIdeal, re-exported)
+problem.py    →  storage.py              (Storage, re-exported)
 problem.py    →  nondispatchable.py      (NondispatchableUnit, re-exported)
 problem.py    →  generator.py            (DispatchableGenerator, case normalization)
 problem.py    →  load.py                 (Load, MATPOWER conversion, time-series preparation)
@@ -761,12 +760,12 @@ to buses. It is constructed by `_make_nd_incidence_matrix` in
 
 ### Storage units
 
-`StorageUnitIdeal` lives in `storage.py` with zero cvxopf imports (both
+`Storage` lives in `storage.py` with zero cvxopf imports (both
 `ac_problem.py` and `dc_problem.py` import from it, so a cvxopf import here
 would risk a cycle) and is re-exported from `problem.py` for the public API.
 
 `delta` (time step duration, hours) is a global problem parameter on
-`build_opf` / `build_opf_multistep`, not a field on `StorageUnitIdeal`.
+`build_opf` / `build_opf_multistep`, not a field on `Storage`.
 It applies uniformly to all storage units in a given problem and is validated
 at the public problem boundary before formulation dispatch.
 

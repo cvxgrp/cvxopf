@@ -27,7 +27,7 @@ Import chain:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import cvxpy as cp
@@ -38,62 +38,13 @@ from cvxopf import storage
 # self-discharge rate to a per-interval retention.
 HOURS_PER_MONTH = 730.0
 
-# ---------------------------------------------------------------------------
-# Lossy storage unit dataclass
-# ---------------------------------------------------------------------------
-
 @dataclass
-class StorageUnitLossy:
-    """
-    Parameters for a single lossy energy storage device.
+class StorageUnitLossy(storage.Storage):
+    """Compatibility constructor with the original positional loss parameters."""
 
-    Fields shared with StorageUnitIdeal (bus, apparent_power_rating,
-    capacity, initial_soc, aging_weight, terminal_soc, terminal_constraint,
-    terminal_cost, terminal_weight, device_id) have identical semantics,
-    except that aging_weight must be strictly positive.
-
-    Attributes
-    ----------
-    bus : int
-        Bus ID in external (MATPOWER) numbering.
-    apparent_power_rating : float
-        Rating S (MVA) on net power b = p_dis - p_ch, as for
-        StorageUnitIdeal: AC/SOCP b^2 + b_q^2 <= S^2, DC |b| <= S.
-    capacity : float
-        Energy capacity (MWh). Must be > 0.
-    initial_soc : float
-        Initial state of charge (MWh), 0 <= initial_soc <= capacity.
-    charge_efficiency : float
-        Fraction of charging power stored, 0 < eta_ch <= 1.
-    discharge_efficiency : float
-        Fraction of stored energy withdrawn that reaches the grid,
-        0 < eta_dis <= 1.
-    self_discharge_per_month : float
-        Fraction of stored energy lost per month of HOURS_PER_MONTH hours,
-        0 <= value < 1. The per-interval retention is
-        (1 - self_discharge_per_month) ** (delta / HOURS_PER_MONTH).
-    aging_weight : float
-        Weight lambda > 0 on the throughput rate lambda * (p_ch + p_dis), in
-        objective units/MWh. Default 1e-2.
-    terminal_soc, terminal_constraint, terminal_cost, terminal_weight
-        Optional terminal policy; see StorageUnitIdeal.
-    device_id : str | None
-        Optional stable device identity. When omitted, the builder publishes
-        a build-local positional label such as ``"lossy_storage_0"``.
-    """
-    bus:                     int
-    apparent_power_rating:   float
-    capacity:                float
-    initial_soc:             float
-    charge_efficiency:       float
-    discharge_efficiency:    float
-    self_discharge_per_month: float
-    aging_weight:            float = 1e-2
-    terminal_soc:            float | None = None
-    terminal_constraint:     str | None = None
-    terminal_cost:           str | None = None
-    terminal_weight:         float | None = None
-    device_id:               str | None = None
+    charge_efficiency: float = field()
+    discharge_efficiency: float = field()
+    self_discharge_per_month: float = field()
 
 
 # ---------------------------------------------------------------------------

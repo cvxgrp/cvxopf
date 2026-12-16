@@ -63,7 +63,7 @@ from cvxopf.results import extract_results, compare_to_reference
 from cvxopf.socp_diagnostics import (
     SOCPAuditTolerances, audit_socp_relaxation, recover_socp_voltage,
 )
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage, StorageUnitIdeal
 from cvxopf.storage_lossy import SimultaneousOperationError, StorageUnitLossy
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.hvdc import HVDCLink, hvdc_from_dcline
@@ -113,6 +113,7 @@ __all__ = [
     "SOCPAuditTolerances",
     "audit_socp_relaxation",
     "recover_socp_voltage",
+    "Storage",
     "StorageUnitIdeal",
     "StorageUnitLossy",
     "SimultaneousOperationError",

@@ -14,6 +14,7 @@ from cvxopf import (
     NumericalPreparation,
     OPFOptions,
     SimultaneousOperationError,
+    Storage,
     StorageUnitIdeal,
     StorageUnitLossy,
     audit_socp_relaxation,
@@ -99,6 +100,28 @@ def _solve_multistep(formulation, scales, *, temporal_assembly="vectorized",
         )
         build.solve()
     return build, extract_results(build)
+
+
+def test_storage_routes_independent_losses_and_preserves_order():
+    def battery(device_id, **kwargs):
+        return Storage(5, 10, 40, 20, device_id=device_id, **kwargs)
+
+    units = [battery("charge", charge_efficiency=0.8), battery("default", aging_weight=0),
+             battery("leak", self_discharge_per_month=0.05),
+             battery("neutral", charge_efficiency=1, discharge_efficiency=1, self_discharge_per_month=0),
+             battery("discharge", discharge_efficiency=0.9)]
+    data = build_opf(case9(), formulation="singlenode_dc", storage=units).data
+    np.testing.assert_array_equal(data["storage_device_ids"], ["default", "neutral"])
+    np.testing.assert_array_equal(data["ls_device_ids"], ["charge", "leak", "discharge"])
+    np.testing.assert_allclose(data["ls_charge_efficiency"], [0.8, 1, 1])
+    np.testing.assert_allclose(data["ls_discharge_efficiency"], [1, 1, 0.9])
+    np.testing.assert_allclose(data["ls_self_discharge_per_month"], [0, 0.05, 0])
+
+
+def test_storage_rejects_duplicate_ids_in_a_mixed_list():
+    unit = Storage(5, 10, 40, 20, device_id="battery")
+    with pytest.raises(ValueError, match="duplicate device_id"):
+        build_opf(case9(), storage=[unit, replace(unit, charge_efficiency=0.9)])
 
 
 @pytest.mark.parametrize("formulation", ALL_FORMULATIONS)
@@ -408,15 +431,15 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
 
 @pytest.mark.parametrize("formulation,assembly,prepared", FLEET_PREPARATIONS)
 def test_solved_mixed_ideal_and_lossy_fleet(formulation, assembly, prepared):
-    ideal = StorageUnitIdeal(bus=5, apparent_power_rating=40, capacity=100,
-                             initial_soc=50, terminal_soc=45,
-                             terminal_constraint="equality", device_id="ideal")
-    lossy = _unit(bus=6, initial_soc=35, terminal_soc=40,
-                  terminal_constraint="equality", device_id="lossy")
+    ideal = Storage(bus=5, apparent_power_rating=40, capacity=100, initial_soc=50,
+                    terminal_soc=45, terminal_constraint="equality", device_id="ideal")
+    lossy = Storage(bus=6, apparent_power_rating=40, capacity=100, initial_soc=35,
+                    charge_efficiency=0.95, discharge_efficiency=0.9, self_discharge_per_month=0.01,
+                    terminal_soc=40, terminal_constraint="equality", device_id="lossy")
     delta = 0.5
     build, results = _solve_multistep(
         formulation, SCALES, temporal_assembly=assembly, delta=delta,
-        storage=[ideal], lossy_storage=[lossy],
+        storage=[lossy, ideal],
         options=OPFOptions(numerical_preparation=_base_preparation(formulation, prepared)),
     )
     assert build.prob.status == "optimal"
