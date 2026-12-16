@@ -60,9 +60,9 @@ class StorageUnitIdeal:
         Must be > 0.
     capacity : float
         Energy capacity Q (MWh). Must be > 0.
-    initial_soc : float
-        Initial state of charge q_start (MWh). Must satisfy
-        0 <= initial_soc <= capacity.
+    initial_soc : float | None
+        Starting energy (MWh) in [0, capacity]. Use None only with
+        ``terminal_constraint="cyclic"`` to let the model choose it.
     aging_weight : float
         Weight lambda on the L1 battery cycling penalty in the objective:
             delta * lambda * sum_t |b_t|
@@ -73,13 +73,14 @@ class StorageUnitIdeal:
         Reference: Nnorom et al., "Aging-Aware Battery Control via Convex
         Optimization," Optimization and Engineering, 27:1303-1326, 2026.
     terminal_soc : float | None
-        Optional terminal state-of-charge target in MWh. Required when either
-        ``terminal_constraint`` or ``terminal_cost`` is configured; otherwise
-        must be None. Must lie in [0, capacity].
-    terminal_constraint : {None, "equality", "shortfall"}
+        Target in [0, capacity] MWh. Required for equality, shortfall or
+        a terminal cost; otherwise must be None.
+    terminal_constraint : {None, "equality", "shortfall", "cyclic"}
         Optional hard terminal policy. ``"equality"`` enforces
         ``soc[-1] == terminal_soc``. ``"shortfall"`` enforces zero terminal
-        shortfall, equivalently ``soc[-1] >= terminal_soc``.
+        shortfall, equivalently ``soc[-1] >= terminal_soc``. With ``"cyclic"``
+        the battery finishes the horizon at its freely chosen starting
+        energy. Leave the target, terminal cost and weight unset.
     terminal_cost : {None, "linear", "quadratic", "shortfall_linear",
         "shortfall_quadratic"}
         Optional soft terminal policy. Linear and quadratic modes penalize
@@ -100,7 +101,7 @@ class StorageUnitIdeal:
     bus:                   int
     apparent_power_rating: float
     capacity:              float
-    initial_soc:           float
+    initial_soc:           float | None
     aging_weight:          float = 1e-2
     terminal_soc:          float | None = None
     terminal_constraint:   str | None = None
@@ -118,7 +119,7 @@ def _validate_storage(
     ext_bus_ids: set,
 ) -> None:
     """
-    Validate a list of StorageUnitIdeal objects.
+    Validate fields shared by ideal and lossy storage.
 
     Parameters
     ----------
@@ -134,7 +135,7 @@ def _validate_storage(
     Checks:
     - apparent_power_rating > 0
     - capacity > 0
-    - 0 <= initial_soc <= capacity
+    - 0 <= initial_soc <= capacity, or None for a free cyclic boundary
     - aging_weight >= 0
     - terminal policy fields form one valid hard or soft configuration
     - bus ID present in ext_bus_ids
@@ -160,12 +161,29 @@ def _validate_storage(
                 )
             explicit_ids.add(unit.device_id)
 
+        cyclic = unit.terminal_constraint == "cyclic"
+        label = f"Storage unit {i}" + (f" ({unit.device_id!r})" if unit.device_id else "")
+        if cyclic != (unit.initial_soc is None):
+            raise ValueError(
+                f"{label}: initial_soc=None and terminal_constraint='cyclic' "
+                "must be specified together"
+            )
+        if cyclic:
+            conflicts = [name for name in ("terminal_soc", "terminal_cost", "terminal_weight")
+                         if getattr(unit, name) is not None]
+            if conflicts:
+                raise ValueError(
+                    f"{label}: terminal_constraint='cyclic' cannot be combined "
+                    f"with {', '.join(conflicts)}"
+                )
+
         numeric_fields = {
             "apparent_power_rating": unit.apparent_power_rating,
             "capacity": unit.capacity,
-            "initial_soc": unit.initial_soc,
             "aging_weight": unit.aging_weight,
         }
+        if not cyclic:
+            numeric_fields["initial_soc"] = unit.initial_soc
         for name, value in numeric_fields.items():
             if not np.isfinite(value):
                 raise ValueError(
@@ -184,11 +202,11 @@ def _validate_storage(
             )
         
         # Check initial_soc bounds
-        if unit.initial_soc < 0:
+        if not cyclic and unit.initial_soc < 0:
             raise ValueError(
                 f"Storage unit {i}: initial_soc must be >= 0, got {unit.initial_soc}"
             )
-        if unit.initial_soc > unit.capacity:
+        if not cyclic and unit.initial_soc > unit.capacity:
             raise ValueError(
                 f"Storage unit {i}: initial_soc must be <= capacity, "
                 f"got {unit.initial_soc} > {unit.capacity}"
@@ -200,7 +218,7 @@ def _validate_storage(
                 f"Storage unit {i}: aging_weight must be >= 0, got {unit.aging_weight}"
             )
 
-        valid_constraints = {None, "equality", "shortfall"}
+        valid_constraints = {None, "equality", "shortfall", "cyclic"}
         valid_costs = {
             None,
             "linear",
@@ -230,7 +248,7 @@ def _validate_storage(
             )
 
         terminal_active = (
-            unit.terminal_constraint is not None
+            unit.terminal_constraint in {"equality", "shortfall"}
             or unit.terminal_cost is not None
         )
         if terminal_active:
@@ -559,6 +577,30 @@ def dc_operating_constraints(
     ]
 
 
+def _stepwise_initial_soc(storage_units: list, final_soc: cp.Variable):
+    """Stepwise models store only post-step states, so wrap cyclic rows."""
+    if all(unit.initial_soc is not None for unit in storage_units):
+        return np.array([unit.initial_soc for unit in storage_units], dtype=float)
+    if all(unit.initial_soc is None for unit in storage_units):
+        return final_soc
+    return cp.hstack([
+        final_soc[k] if unit.initial_soc is None else unit.initial_soc
+        for k, unit in enumerate(storage_units)
+    ])
+
+
+def _initial_soc_constraints(storage_units: list, soc: cp.Variable) -> list[cp.Constraint]:
+    """Pin known starts and close each free cycle once over the full horizon."""
+    fixed = [k for k, unit in enumerate(storage_units) if unit.initial_soc is not None]
+    initial = np.array([storage_units[k].initial_soc for k in fixed], dtype=float)
+    if len(fixed) == len(storage_units):
+        return [soc[:, 0] == initial]
+    if not fixed:
+        return [soc[:, 0] == soc[:, -1]]
+    cyclic = [k for k, unit in enumerate(storage_units) if unit.initial_soc is None]
+    return [soc[fixed, 0] == initial, soc[cyclic, 0] == soc[cyclic, -1]]
+
+
 def _soc_dynamics_constraints(
     storage_units: list,
     b_list: list,
@@ -566,7 +608,7 @@ def _soc_dynamics_constraints(
     delta: float,
 ) -> list:
     """Initial transition and cross-step ideal-storage SoC dynamics."""
-    initial_soc = _storage_static_data(storage_units)["storage_initial_soc"]
+    initial_soc = _stepwise_initial_soc(storage_units, soc_list[-1])
     constraints = []
     for s in range(len(storage_units)):
         constraints.append(
@@ -615,11 +657,8 @@ def vectorized_coupling_constraints(
     delta: float,
 ) -> list[cp.Constraint]:
     """Time-last ideal-storage recurrence and terminal policy."""
-    initial_soc = _storage_static_data(storage_units)["storage_initial_soc"]
-    constraints: list[cp.Constraint] = [
-        soc[:, 0] == initial_soc,
-        soc[:, 1:] == soc[:, :-1] - cp.multiply(float(delta), power),
-    ]
+    constraints = _initial_soc_constraints(storage_units, soc)
+    constraints.append(soc[:, 1:] == soc[:, :-1] - cp.multiply(float(delta), power))
     constraints += _terminal_soc_constraints(storage_units, soc[:, -1])
     return constraints
 

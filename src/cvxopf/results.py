@@ -24,7 +24,8 @@ Singlenode DC (singlenode_dc) results keys:
     (b, soc, storage_cost present when storage is not None)
     (p_nd, curtailment present when nondispatchable is not None)
 
-Storage terminal-policy results (all formulations, when configured):
+Storage boundary results (all formulations, when configured):
+    storage_initial_soc or ls_initial_soc (MWh, families with cyclic devices)
     storage_terminal_deviation (signed, MWh; negative means shortfall)
     storage_terminal_cost (scalar, soft terminal policies only)
 
@@ -195,6 +196,8 @@ def _initialize_results(build: OPFBuild) -> dict[str, Any]:
         if "b_q" in build.variables:
             results["b_q"] = None
         results["soc"] = None
+        if np.any(build.data["storage_terminal_constraint"] == "cyclic"):
+            results["storage_initial_soc"] = None
         results["storage_cost"] = float("nan")
         targets = build.data["storage_terminal_soc"]
         if np.any(np.isfinite(targets)):
@@ -215,6 +218,8 @@ def _initialize_results(build: OPFBuild) -> dict[str, Any]:
         if "ls_b_q" in build.variables:
             results["ls_b_q"] = None
         results["ls_cost"] = float("nan")
+        if np.any(build.data["ls_terminal_constraint"] == "cyclic"):
+            results["ls_initial_soc"] = None
         if np.any(np.isfinite(build.data["ls_terminal_soc"])):
             results["ls_terminal_deviation"] = None
         if "ls_terminal_cost" in build.expressions:
@@ -273,6 +278,22 @@ def _variable_values(build: OPFBuild, name: str) -> Any:
     return variable.value
 
 
+def _storage_start(build: OPFBuild, results: dict[str, Any], prefix: str, name: str):
+    """Report actual free starts, preserving any mismatch with the final state."""
+    key = f"{prefix}_initial_soc"
+    prescribed = build.data[key]
+    if key not in results:
+        return prescribed
+    if build.temporal_assembly == "vectorized":
+        # The public post-step view omits the independent first column.
+        start = build.variables[name].value[:, 0]
+    else:
+        start = results[name][-1] if "T" in build.data else results[name]
+    cyclic = build.data[f"{prefix}_terminal_constraint"] == "cyclic"
+    results[key] = np.where(cyclic, start, prescribed)
+    return results[key]
+
+
 def _add_storage_results(results: dict[str, Any], build: OPFBuild) -> None:
     """Add storage-owned variables and modeled cost to a result dictionary."""
     if "ns" not in build.data:
@@ -281,6 +302,8 @@ def _add_storage_results(results: dict[str, Any], build: OPFBuild) -> None:
     if "b_q" in build.variables:
         results["b_q"] = _variable_values(build, "b_q")
     results["soc"] = _variable_values(build, "soc")
+    if results["soc"] is not None:
+        _storage_start(build, results, "storage", "soc")
     results["storage_cost"] = _solved_expression_value(build, "storage_cost")
     targets = build.data["storage_terminal_soc"]
     if np.any(np.isfinite(targets)):
@@ -325,9 +348,8 @@ def _add_lossy_storage_results(results: dict[str, Any], build: OPFBuild) -> None
         data["ls_discharge_efficiency"],
         data["ls_delta"],
     )
-    results["ls_self_discharge"] = _self_discharge_values(
-        data["ls_initial_soc"], soc, data["ls_retention"]
-    )
+    initial = _storage_start(build, results, "ls", "ls_soc")
+    results["ls_self_discharge"] = _self_discharge_values(initial, soc, data["ls_retention"])
     results["ls_split"] = _split_operation_values(p_ch, p_dis)
     if "ls_terminal_deviation" in results:
         terminal_soc = soc[-1] if "T" in data else soc
@@ -527,6 +549,11 @@ def extract_results(build: OPFBuild) -> dict[str, Any]:
         ``energy_not_served_by_load`` is a horizon ``(nsheddable,)`` MWh
         vector; ``energy_not_served`` and ``load_shedding_cost`` are horizon
         scalars.
+
+        ``soc`` and ``ls_soc`` report energy after each interval. If any battery
+        in a family is cyclic, ``storage_initial_soc`` or ``ls_initial_soc`` gives
+        the whole family's starting energies in device order (MWh), including
+        prescribed starts. Prepend this vector to get all T+1 boundaries.
 
         Configured keys remain present when no primal solution is available.
         Exogenous load inputs and fixed served loads remain available.

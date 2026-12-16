@@ -1,6 +1,6 @@
 # Milestone 26 — Free cyclic boundaries for ideal and lossy batteries
 
-**Status:** Proposed for review, 2026-12-12. Plan only.
+**Status:** Implemented in `397bf4dba`. See the [modeling guide](../docs/modeling.md#starting-and-ending-energy) for examples.
 
 ## 1. When should the model choose the starting energy?
 
@@ -25,7 +25,7 @@ storage cycle. Where the starting inventory is measured, keep it fixed.
 Repeated operation also assumes that any other intertemporal conditions
 are compatible across the boundary.
 
-## 2. Proposed public interface
+## 2. Public interface
 
 Use the existing fields on both device classes. Keep `initial_soc` a required
 argument, widening its type to `float | None` without moving it or changing
@@ -234,3 +234,9 @@ guide, including how to prepend the starting state to extracted trajectories.
 Cross-reference the new boundary option from M12 and M18 §11 when implemented.
 No Arizona rerun, historical archive migration, change of defaults, or
 controller extension is required for acceptance.
+
+## 6. Qualification results
+
+The [cyclic storage tests](../tests/test_storage_cyclic.py) reproduce the two-hour costs above: 10.02 with a free cyclic start and 12.51 with both ends fixed at half capacity. For both battery models, rotating demand and the battery schedule together preserved feasibility and cost, including self-discharge across the new boundary. Fixing both endpoints to the starting energy chosen by the cyclic model reproduced its optimal cost on the single-bus example.
+
+On a two-bus AC case with both battery types, stepwise and vectorized builds and a prepared build initialized from SOCP agreed on cost within the test tolerance. The tests reconstruct power balance, battery dynamics and operating cost in physical units and check that both SOCP starting energies reach the AC solver. The [controller tests](../tests/test_hierarchical_solver.py) verify that a rollout still requires known starting energies.

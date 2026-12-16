@@ -74,6 +74,23 @@ def _named_build(*variables: cp.Variable) -> OPFBuild:
     return OPFBuild(cp.Problem(cp.Minimize(objective)), {}, {}, "ac", True)
 
 
+@pytest.mark.parametrize("initial, policy", [(None, "cyclic"), (10., "cyclic"),
+                                             (None, None), (np.nan, None)])
+def test_controller_requires_known_inventory_at_construction_and_execution(
+    initial, policy, monkeypatch
+):
+    inputs = _inputs()
+    unit = inputs.storage[0]
+    unit.initial_soc, unit.terminal_constraint, unit.terminal_soc = initial, policy, None
+    message = "battery-7.*known starting energy"
+    with pytest.raises(ValueError, match=message):
+        replace(inputs)
+    monkeypatch.setattr(_hierarchical_solver, "build_opf_multistep",
+                        lambda *a, **kw: pytest.fail("must reject before building a plan"))
+    with pytest.raises(ValueError, match=message):
+        solve_hierarchical_opf(inputs, HierarchicalPolicy(ac_window_steps=1))
+
+
 def test_execution_snapshot_isolates_all_mutable_physical_inputs():
     inputs = _inputs()
     snapshot = _execution_snapshot(inputs)

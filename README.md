@@ -221,6 +221,8 @@ if results["soc"] is not None:
     print("Post-step battery energy (MWh):", results["soc"])
 ```
 
+For a representative day with no prescribed starting charge, set `initial_soc=None` and `terminal_constraint="cyclic"` and omit `terminal_soc`. Each battery chooses its own starting energy and restores it at the end of the horizon. See [starting and ending energy](docs/modeling.md#starting-and-ending-energy).
+
 `delta` is the interval duration in hours. Total cost integrates operating
 cost rates over time and adds end-of-horizon costs once. Storage power is
 positive for discharge; extracted multistep arrays have time along the first
@@ -237,13 +239,7 @@ generator or battery-power setpoints. After solver and physical constraint
 checks pass, it applies the first interval's decisions, updates battery
 energy and replans.
 
-The public controller supports loads that cannot be shed and storage devices
-with explicit device IDs, with numerical preparation disabled. The paper uses
-a separate experimental rollout implementation that supports economic shedding
-and numerical preparation. See the runnable
-[hierarchical example](examples/case9_hierarchical_dc_ac.py) and
-[controller guide](docs/modeling.md#hierarchical-dc-to-ac-control) for
-configuration, acceptance checks and recovery behavior.
+The public controller supports loads that cannot be shed and ideal batteries with explicit device IDs and known starting energies, with numerical preparation disabled. The paper uses a separate experimental rollout implementation that supports economic shedding and numerical preparation. See the runnable [hierarchical example](examples/case9_hierarchical_dc_ac.py) and [controller guide](docs/modeling.md#hierarchical-dc-to-ac-control) for configuration, acceptance checks and recovery behavior.
 
 ## Matched network-fidelity study
 

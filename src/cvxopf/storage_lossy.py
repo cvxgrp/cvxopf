@@ -61,8 +61,10 @@ class StorageUnitLossy:
         StorageUnitIdeal: AC/SOCP b^2 + b_q^2 <= S^2, DC |b| <= S.
     capacity : float
         Energy capacity (MWh). Must be > 0.
-    initial_soc : float
-        Initial state of charge (MWh), 0 <= initial_soc <= capacity.
+    initial_soc : float | None
+        Starting energy (MWh) in [0, capacity]. With None and
+        ``terminal_constraint="cyclic"``, the battery chooses its starting
+        energy and restores it by the end, accounting for all losses.
     charge_efficiency : float
         Fraction of charging power stored, 0 < eta_ch <= 1.
     discharge_efficiency : float
@@ -84,7 +86,7 @@ class StorageUnitLossy:
     bus:                     int
     apparent_power_rating:   float
     capacity:                float
-    initial_soc:             float
+    initial_soc:             float | None
     charge_efficiency:       float
     discharge_efficiency:    float
     self_discharge_per_month: float
@@ -279,7 +281,7 @@ def coupling_constraints(
 ) -> list[cp.Constraint]:
     """Stepwise lossy SoC dynamics and terminal boundaries."""
     retention = _retention(storage_units, delta)
-    previous = _parameter_values(storage_units, "initial_soc")
+    previous = storage._stepwise_initial_soc(storage_units, soc_list[-1])
     constraints = []
     for p_ch, p_dis, soc in zip(p_ch_list, p_dis_list, soc_list):
         constraints.append(
@@ -301,12 +303,12 @@ def vectorized_coupling_constraints(
 ) -> list[cp.Constraint]:
     """Time-last lossy recurrence over (ns, T + 1) SoC boundaries."""
     retention = _retention(storage_units, delta)[:, np.newaxis]
-    constraints = [
-        soc[:, 0] == _parameter_values(storage_units, "initial_soc"),
+    constraints = storage._initial_soc_constraints(storage_units, soc)
+    constraints.append(
         soc[:, 1:]
         == cp.multiply(retention, soc[:, :-1])
-        + _stored_energy_change(storage_units, p_ch, p_dis, delta),
-    ]
+        + _stored_energy_change(storage_units, p_ch, p_dis, delta)
+    )
     constraints += storage._terminal_soc_constraints(storage_units, soc[:, -1])
     return constraints
 

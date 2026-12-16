@@ -13,7 +13,7 @@ import numpy as np
 from cvxopf._cvxpy_dispatch import sparse_dispatch_policy
 from cvxopf._numerical_preparation import NumericalPreparation, clear_prepared_result
 from cvxopf.results import extract_results
-from cvxopf.socp_diagnostics import recover_socp_voltage
+from cvxopf.socp_diagnostics import SOCPAuditTolerances, _storage_start_values, recover_socp_voltage
 from cvxopf.storage_lossy import SimultaneousOperationError
 
 if TYPE_CHECKING:
@@ -81,6 +81,20 @@ class SOCPInitializer:
         _assign_primal(build, recovered["candidate"], recovered["ac_audit"])
 
 
+def _initial_energy(data, candidate, prefix):
+    """Keep known inventory; use the donor only for free boundary values."""
+    key = f"{prefix}_initial_soc"
+    if not np.any(data[f"{prefix}_terminal_constraint"] == "cyclic"):
+        return data[key]
+    try:
+        initial, violation = _storage_start_values(data, candidate, prefix)
+    except (TypeError, ValueError) as exc:
+        raise cp.error.SolverError(f"SOCP initialization has invalid {key}") from exc
+    if np.any(violation > SOCPAuditTolerances().energy):
+        raise cp.error.SolverError(f"SOCP initialization has invalid {key}")
+    return initial
+
+
 def _assign_primal(build: OPFBuild, candidate: dict[str, Any], network: dict[str, Any]) -> None:
     """Translate time-first engineering results and fill every physical leaf."""
     data = build.data
@@ -146,8 +160,8 @@ def _assign_primal(build: OPFBuild, candidate: dict[str, Any], network: dict[str
                 stage(variable, row)
         else:
             if key in {"soc", "ls_soc"}:
-                initial_key = "storage_initial_soc" if key == "soc" else "ls_initial_soc"
-                value = np.vstack((data[initial_key], value))
+                prefix = "storage" if key == "soc" else "ls"
+                value = np.vstack((_initial_energy(data, candidate, prefix), value))
             stage(target, value.reshape(len(value), -1).T)
 
     leaf_ids = {v.id for v in build.prob.variables()}

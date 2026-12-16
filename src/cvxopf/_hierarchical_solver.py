@@ -42,6 +42,7 @@ from cvxopf.hierarchical import (
     IPOPTStartEvidence,
     OuterPlanRecord,
     OuterTerminalMode,
+    _known_storage_start,
 )
 from cvxopf.generator import (
     DispatchableGenerator,
@@ -170,7 +171,7 @@ def _aligned(values: Mapping[str, float], ids: tuple[str, ...], label: str) -> n
 
 def _initial_soc(snapshot: _ExecutionInputs) -> dict[str, float]:
     return {
-        device_id: float(unit.initial_soc)
+        device_id: _known_storage_start(unit)
         for device_id, unit in zip(
             snapshot.storage_device_ids, snapshot.storage, strict=True
         )
@@ -317,13 +318,13 @@ def _identity_error(
 def _complete_start(build: OPFBuild) -> dict[str, np.ndarray]:
     _set_nlp_initial_point(build.prob)
     if build.temporal_assembly == "vectorized":
-        for name, initial_key in (
-            ("soc", "storage_initial_soc"), ("ls_soc", "ls_initial_soc")
-        ):
+        for name, prefix in (("soc", "storage"), ("ls_soc", "ls")):
             if name in build.variables:
                 soc = build.variables[name]
                 value = np.asarray(soc.value, dtype=float).copy()
-                value[:, 0] = build.data[initial_key]
+                # Standalone prepared AC may already have a cyclic donor start.
+                fixed = build.data[f"{prefix}_terminal_constraint"] != "cyclic"
+                value[fixed, 0] = build.data[f"{prefix}_initial_soc"][fixed]
                 soc.value = value
     result: dict[str, np.ndarray] = {}
     for name, variable in _variables_by_name(build).items():

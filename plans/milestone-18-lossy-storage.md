@@ -299,6 +299,11 @@ governing milestone plan.
 
 ### 11.1 Device and energy dynamics
 
+The [free cyclic option](milestone-26-free-cyclic-storage.md) lets a battery
+choose its starting energy and restore it at the end of the horizon. The
+first interval incurs self-discharge on that chosen energy just as it does
+on a prescribed start.
+
 Public dataclass `StorageUnitLossy` in its own component module
 `storage_lossy.py`. Fields are those of `StorageUnitIdeal` (`bus`,
 `apparent_power_rating`, `capacity`, `initial_soc`, `aging_weight`, the

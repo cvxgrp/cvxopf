@@ -242,6 +242,11 @@ For AC, lossy DC, and single-node DC:
 
 ### 8.1 Fields
 
+For a known starting energy, use the target policies below. The later
+[free cyclic option](milestone-26-free-cyclic-storage.md) pairs
+`initial_soc=None` with `terminal_constraint="cyclic"` instead of a numeric
+target or penalty.
+
 Use flat fields consistent with the existing device dataclasses:
 
 ```python

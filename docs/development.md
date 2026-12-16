@@ -142,7 +142,7 @@ plans/                Feature designs and development history
 - Shared generator, load, renewable, storage and HVDC models.
 - Multistep optimization, with time-vectorized assembly by default and an
   optional stepwise layout.
-- Storage energy targets and terminal costs, including lossy batteries.
+- Fixed starts, [free cyclic schedules](modeling.md#starting-and-ending-energy), energy targets and terminal costs for ideal and lossy batteries.
 - AC branch-terminal power reporting and apparent-power limits.
 - SOCP relaxation checks and voltage recovery.
 - A two-layer lossy-DC-to-AC controller that passes battery energy targets

@@ -188,14 +188,9 @@ result = solve_hierarchical_opf(
 )
 ```
 
-The public controller currently supports ideal batteries and nonsheddable
-loads, with numerical preparation disabled. Storage devices need unique IDs.
-It uses CLARABEL for planning and IPOPT for AC operation. The controller
-requires AC branch limits to remain enabled (`enforce_branch_limits=True`). See
-[`examples/case9_hierarchical_dc_ac.py`](../examples/case9_hierarchical_dc_ac.py)
-for a runnable example and the
-[controller documentation](../plans/milestone-17-hierarchical-dc-ac.md) for
-terminal-target options, solution checks, recovery and stopping behavior.
+The controller supports ideal batteries and nonsheddable loads, with numerical preparation disabled. Give each battery a unique ID and a known starting energy. A controller must use the energy actually available when it starts, so it cannot choose a free cyclic start.
+
+The controller uses CLARABEL for planning and IPOPT for AC operation. Keep AC branch limits enabled (`enforce_branch_limits=True`). See the [runnable example](../examples/case9_hierarchical_dc_ac.py) and [controller documentation](../plans/milestone-17-hierarchical-dc-ac.md) for terminal targets, solution checks, recovery and stopping behavior.
 
 References:
 
@@ -704,23 +699,35 @@ handoffs. If it is omitted, the build publishes a convenience label such as
 `storage_0`; that label is tied to the current fleet ordering and must not be
 used as cross-build identity.
 
-Each storage unit may optionally configure one terminal policy. Hard policies
-use `terminal_constraint="equality"` to fix the final post-step SoC or
-`terminal_constraint="shortfall"` to enforce
-`soc[-1] >= terminal_soc`. Soft alternatives use
-`terminal_cost="linear"` or `"quadratic"` for two-sided deviation, and
-`"shortfall_linear"` or `"shortfall_quadratic"` to penalize only energy below
-the target. A hard constraint and terminal cost are alternatives for a given
-unit. A hard terminal policy makes the problem infeasible when the target
-cannot be reached within the horizon; use a soft terminal cost when a
-controlled violation is preferable.
+### Starting and ending energy
 
-Linear terminal weights have units of objective units/MWh, and quadratic
-weights have units of objective units/MWh². The terminal term is applied once
-at the horizon boundary and is not scaled by `delta`. Stage-cost rates are
-integrated over time, so a fixed terminal weight retains its meaning when the
-same physical signals are represented at a finer resolution. See
-`examples/case9_storage_terminal.py` for a side-by-side comparison.
+In the example above, the battery starts at 50 MWh and can finish anywhere within its capacity. If the next shift needs the same 50 MWh, add `terminal_soc=50.0, terminal_constraint="equality"`. Use `"shortfall"` instead of `"equality"` if extra energy is welcome.
+
+For a representative day or week, you may want a repeatable battery schedule without specifying how full the battery is at midnight. Set `initial_soc=None` and `terminal_constraint="cyclic"` together. Each battery then chooses its own starting energy and must return to it at the end of the full horizon. A week-long model can still move energy between days. Several starting levels may give the same cost.
+
+Here is the same example with a free cyclic start:
+
+```python
+from dataclasses import replace
+
+cyclic = replace(unit, initial_soc=None, terminal_constraint="cyclic")
+build = build_opf_multistep(ppc, df_P, df_Q, T=T, formulation="ac", storage=[cyclic])
+build.solve()
+results = extract_results(build)
+if results["soc"] is not None:
+    energy = np.vstack([results["storage_initial_soc"], results["soc"]])
+    print("Energy at all boundaries (MWh):", energy[:, 0])
+```
+
+Both ideal and lossy batteries support this choice in all four standalone formulations. You can mix policies in the same fleet. Leave `terminal_soc`, `terminal_cost` and `terminal_weight` unset on cyclic batteries. An ideal battery delivers zero net energy over a cycle. A lossy one draws enough net energy to cover conversion losses and self-discharge, including losses on its chosen starting inventory.
+
+`soc` and `ls_soc` contain the energy **after** each interval. When a family includes a cyclic battery, the results also include `storage_initial_soc` (ideal) or `ls_initial_soc` (lossy) for every battery in that family, in device order. Prepending that vector as above gives one row per boundary, including the start. For a family with only known starts, use the matching vector from `build.data` instead. Those input vectors contain `NaN` wherever the model chooses the start.
+
+### Terminal penalties for a known start
+
+An unreachable hard target makes the problem infeasible. To allow a controlled deviation, specify `terminal_soc` and a positive `terminal_weight` with `terminal_cost` instead of `terminal_constraint`. Use `"linear"` or `"quadratic"` to penalize deviations in either direction, or `"shortfall_linear"` or `"shortfall_quadratic"` to penalize only energy below the target.
+
+Linear weights have units of cost per MWh and quadratic weights have units of cost per MWh². The terminal penalty applies once and is not multiplied by `delta`. See the [side-by-side comparison](../examples/case9_storage_terminal.py).
 
 ## Lossy batteries
 
