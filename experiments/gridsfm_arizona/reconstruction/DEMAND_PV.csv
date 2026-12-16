@@ -1,0 +1,10 @@
+period,row,utility,name,pv_basis,pv_capacity_mw,pv_sold_back_residential_mwh,pv_sold_back_commercial_mwh,pv_sold_back_industrial_mwh,pv_sold_back_transportation_mwh,pv_sold_back_total_mwh,sector_data_available
+2024-07,1765,176,Ajo Improvement Co,AC,0.07,5.063,0.172,0,0,5.235,True
+2024-07,1766,803,Arizona Public Service Co,DC,1967.78,.,.,.,.,0,False
+2024-07,1767,12919,Morenci Water and Electric,AC,0.036,0.526,0.514,0,0,1.04,True
+2024-07,1768,16572,Salt River Project,AC,526.85,5503.71,2905.9,0,0,8409.61,True
+2024-07,1769,19189,Trico Electric Cooperative Inc,DC,58.776,2495.55,454.161,.,.,2949.711,True
+2024-07,1770,19728,"UNS Electric, Inc",AC,93.984,6015.36,535.552,.,.,6550.912,True
+2024-07,1771,21538,"Mohave Electric Cooperative, Inc.",AC,24.687,405.69,55.999,0,0,461.689,True
+2024-07,1772,24211,Tucson Electric Power Co,AC,491.584,3455.03,1710.54,.,.,5165.57,True
+2024-07,1773,99999,Adjustment 2024,,-290.57,.,.,.,.,.,False

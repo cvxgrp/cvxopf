@@ -1,0 +1,173 @@
+period,row,utility,name,ownership,ba,status,role,residential_mwh,commercial_mwh,industrial_mwh,transportation_mwh,total_mwh,industrial_customers
+2018,18,176,Ajo Improvement Co,Investor Owned,AZPS,O,provider,4554,2873,0,0,7427,0
+2018,67,803,Arizona Public Service Co,Investor Owned,AZPS,O,provider,13190481,12528637,2224269,.,27943387,3728
+2018,375,4071,"Columbus Electric Coop, Inc",Cooperative,PNM,O,provider,2466,454,3985,.,6905,24
+2018,525,5729,Electrical Dist No8 Maricopa,Political Subdivision,AZPS,O,provider,.,.,356765,.,356765,624
+2018,652,6957,"Garkane Energy Coop, Inc",Cooperative,WALC,O,provider,19999,14418,.,.,34417,.
+2018,695,7456,Graham County Electric Coop Inc,Cooperative,WALC,O,provider,64246,15587,43353,.,123186,449
+2018,1098,12351,City of Mesa - (AZ),Municipal,WALC,O,provider,143903,182131,0,0,326034,0
+2018,1164,12919,Morenci Water and Electric,Investor Owned,WALC,O,provider,18764,18724,2606282,0,2643770,2
+2018,1203,13314,Navajo Tribal Utility Authority,State,PACE,O,provider,151634,205961,144138,0,501733,3
+2018,1206,13318,"Navopache Electric Coop, Inc",Cooperative,PNM,O,provider,232773,119155,42724,.,394652,184
+2018,1395,14373,Page Utility Enterprises,Municipal,WALC,O,provider,42288,73615,.,.,115903,.
+2018,1455,15048,Electrical Dist No2 Pinal County,Political Subdivision,WALC,O,provider,48408,156228,58878,.,263514,16
+2018,1456,15049,Electrical Dist No4 Pinal County,Political Subdivision,WALC,O,provider,18839,22633,145993,.,187465,556
+2018,1587,16572,Salt River Project,Political Subdivision,SRP,O,provider,13238810,11673517,4056078,6401,28974806,48
+2018,1813,18280,Sulphur Springs Valley E C Inc,Cooperative,WALC,O,provider,360092,431559,42597,.,834248,4
+2018,1925,19189,Trico Electric Cooperative Inc,Cooperative,WALC,O,provider,479598,197694,40812,0,718104,30
+2018,1970,19604,USBIA-San Carlos Project,Federal,WALC,O,provider,109450,115660,23386,0,248496,3
+2018,1974,19728,"UNS Electric, Inc",Investor Owned,TEPC,O,provider,903742,661712,134798,.,1700252,7
+2018,2121,21538,"Mohave Electric Cooperative, I",Cooperative,WALC,O,provider,401885,218820,87413,.,708118,24
+2018,2138,24211,Tucson Electric Power Co,Investor Owned,TEPC,O,provider,3766234,2150948,2981331,1613,8900126,507
+2018,2145,25060,Wellton-Mohawk Irr & Drain Dist,Political Subdivision,WALC,O,provider,29106,28271,11572,.,68949,72
+2018,2148,25866,Ak-Chin Electric Utility Authority,State,AZPS,O,provider,4826,34842,1219,0,40887,30
+2018,2157,27000,WAPA-- Western Area Power Administration,Federal,WALC,O,provider,0,133737,287039,0,420776,6
+2018,2190,30518,Electrical Dist No3 Pinal County,Political Subdivision,AZPS,O,provider,295311,176436,216301,.,688048,336
+2018,2197,40165,"Dixie Escalante R E A, Inc",Cooperative,PACE,O,provider,26623,8428,0,.,35051,0
+2018,2481,57313,SolarCity Corporation,Behind the Meter,AZPS,O,provider,274752,41602,0,0,316354,0
+2018,2482,57313,SolarCity Corporation,Behind the Meter,SRP,O,provider,87490,24438,0,0,111928,0
+2018,2483,57313,SolarCity Corporation,Behind the Meter,TEPC,O,provider,100158,13196,0,0,113354,0
+2018,2484,57313,SolarCity Corporation,Behind the Meter,WALC,O,provider,1920,0,0,0,1920,0
+2018,2556,58123,Aha Macav Power Service,Political Subdivision,WALC,O,provider,4315,8242,5341,.,17898,17
+2018,2741,59086,"Constellation Solar Holding, LLC",Behind the Meter,AZPS,O,provider,0,38774,0,0,38774,0
+2018,2742,59086,"Constellation Solar Holding, LLC",Behind the Meter,TEPC,O,provider,0,25129,0,0,25129,0
+2018,2763,59139,SunEdison LLC,Behind the Meter,AZPS,O,provider,.,443,.,.,443,.
+2018,2813,59579,Sunnova,Behind the Meter,AZPS,O,provider,13312,0,0,0,13312,0
+2018,2814,59579,Sunnova,Behind the Meter,SRP,O,provider,1870,0,0,0,1870,0
+2018,2815,59579,Sunnova,Behind the Meter,TEPC,O,provider,306,0,0,0,306,0
+2018,2816,59579,Sunnova,Behind the Meter,WALC,O,provider,82,0,0,0,82,0
+2018,2847,59580,"SunPower Capital, LLC",Behind the Meter,AZPS,O,provider,104352,.,.,.,104352,.
+2018,2848,59580,"SunPower Capital, LLC",Behind the Meter,CISO,O,provider,2543,.,.,.,2543,.
+2018,2849,59580,"SunPower Capital, LLC",Behind the Meter,PSCO,O,provider,48,.,.,.,48,.
+2018,2850,59580,"SunPower Capital, LLC",Behind the Meter,SRP,O,provider,6268,.,.,.,6268,.
+2018,2851,59580,"SunPower Capital, LLC",Behind the Meter,TEPC,O,provider,28963,.,.,.,28963,.
+2018,2852,59580,"SunPower Capital, LLC",Behind the Meter,WALC,O,provider,2910,.,.,.,2910,.
+2018,2899,59624,"Vivint Solar, Inc.",Behind the Meter,AZPS,O,provider,40224,.,.,.,40224,.
+2018,2900,59624,"Vivint Solar, Inc.",Behind the Meter,SRP,O,provider,10298,.,.,.,10298,.
+2018,2901,59624,"Vivint Solar, Inc.",Behind the Meter,TEPC,O,provider,260,.,.,.,260,.
+2018,2924,59647,Sunrun Inc.,Behind the Meter,AZPS,O,provider,190251,0,0,0,190251,0
+2018,2925,59647,Sunrun Inc.,Behind the Meter,SRP,O,provider,6824,0,0,0,6824,0
+2018,2926,59647,Sunrun Inc.,Behind the Meter,TEPC,O,provider,11985,0,0,0,11985,0
+2018,2927,59647,Sunrun Inc.,Behind the Meter,WALC,O,provider,276,0,0,0,276,0
+2018,2959,59738,"SunPower Capital Services, LLC",Behind the Meter,AZPS,O,provider,9552,.,.,.,9552,.
+2018,2960,59738,"SunPower Capital Services, LLC",Behind the Meter,CISO,O,provider,1579,.,.,.,1579,.
+2018,2961,59738,"SunPower Capital Services, LLC",Behind the Meter,PSCO,O,provider,50,.,.,.,50,.
+2018,2962,59738,"SunPower Capital Services, LLC",Behind the Meter,SRP,O,provider,1020,.,.,.,1020,.
+2018,2963,59738,"SunPower Capital Services, LLC",Behind the Meter,TEPC,O,provider,2589,.,.,.,2589,.
+2018,2964,59738,"SunPower Capital Services, LLC",Behind the Meter,WALC,O,provider,379,.,.,.,379,.
+2018,3091,59943,Spruce Finance,Behind the Meter,AZPS,O,provider,11858,.,.,.,11858,.
+2018,3111,60025,Greenbacker Renewable Energy Corporation,Behind the Meter,TEPC,O,provider,5910,1841,0,0,7751,0
+2018,3177,60981,"TerraForm US Energy Services, LLC",Behind the Meter,AZPS,O,provider,0,15228,0,0,15228,0
+2018,3198,61098,Longroad Energy,Behind the Meter,TEPC,O,provider,.,7969,.,.,7969,.
+2018,3260,61823,"Greenskies Renewable Energy, LLC",Behind the Meter,AZPS,O,provider,0,23303,0,0,23303,0
+2018,3289,99999,Adjustment 2018,,AZPS,I,adjustment,51206,169981,391366,0,612553,647
+2018,3290,99999,Adjustment 2018,,CISO,I,adjustment,0,0,0,0,0,0
+2018,3291,99999,Adjustment 2018,,PSCO,I,adjustment,0,0,0,0,0,0
+2018,3292,99999,Adjustment 2018,,SRP,I,adjustment,395,15349,79631,0,95375,313
+2018,3293,99999,Adjustment 2018,,TEPC,I,adjustment,0,15336,0,0,15336,0
+2018,3294,99999,Adjustment 2018,,WALC,I,adjustment,132320,110679,9170,0,252169,164
+2018-07,4309,0,Adjustment 2018,,,Final,adjustment,184915.2,160202.077,128715.688,0.105,473833.07,3453
+2018-07,4310,176,Ajo Improvement Co,Investor Owned,,Final,provider,512,308,0,0,820,0
+2018-07,4311,803,Arizona Public Service Co,Investor Owned,,Final,provider,1797042,1308764,219659,0,3325465,3706
+2018-07,4312,12919,Morenci Water and Electric,Investor Owned,,Final,provider,2053.7,1786.3,220230,0,224070,2
+2018-07,4313,13314,Navajo Tribal Utility Authority,State,,Final,provider,10258.233,15580.339,15198.66,0,41037.232,3
+2018-07,4314,16572,Salt River Project,Political Subdivision,,Final,provider,1869693,1236994.66,359858,575,3467120.66,48
+2018-07,4315,19189,Trico Electric Cooperative Inc,Cooperative,,Final,provider,59284.52,21625.18,3379.36,0,84289.06,30
+2018-07,4316,19728,"UNS Electric, Inc",Investor Owned,,Final,provider,116975.965,67294.91,12105.294,0,196376.169,7
+2018-07,4317,21538,"Mohave Electric Cooperative, I",Cooperative,,Final,provider,62481.6,25329.2,8556.1,0,96366.9,23
+2018-07,4318,24211,Tucson Electric Power Co,Investor Owned,,Final,provider,505147.375,233906.13,273221.578,137.073,1012412.156,508
+2018-07,4319,25866,Ak-Chin Electric Utility Authority,State,,Final,provider,689,3114,163,0,3966,28
+2018-07,4320,27000,WAPA-- Western Area Power Administration,Federal,,Final,provider,0,9491.563,36420.297,0,45911.86,6
+2018-07,4321,57313,SolarCity Corporation,Behind the Meter,,Final,provider,46984.291,8348.511,0,0,55332.802,0
+2018-07,4322,59086,"Constellation Solar Holding, LLC",Behind the Meter,,Final,provider,0,5942.27,0,0,5942.27,0
+2018-07,4323,59579,Sunnova,Behind the Meter,,Final,provider,1524.827,0,0,0,1524.827,0
+2018-07,4324,59580,"SunPower Capital, LLC",Behind the Meter,,Final,provider,14452.165,0,0,0,14452.165,0
+2018-07,4325,59624,"Vivint Solar, Inc.",Behind the Meter,,Final,provider,5299.381,0,0,0,5299.381,0
+2018-07,4326,59647,Sunrun Inc.,Behind the Meter,,Final,provider,19608.11,0,0,0,19608.11,0
+2018-07,4327,59738,"SunPower Capital Services, LLC",Behind the Meter,,Final,provider,1448.867,0,0,0,1448.867,0
+2018-07,4328,59943,Spruce Finance,Behind the Meter,,Final,provider,1234.948,0,0,0,1234.948,0
+2018-07,4329,60025,Greenbacker Renewable Energy Corporation,Behind the Meter,,Final,provider,505.877,188.603,0,0,694.48,0
+2018-07,4330,60981,"TerraForm US Energy Services, LLC",Behind the Meter,,Final,provider,0,1387.435,0,0,1387.435,0
+2018-07,4331,61098,Longroad Energy,Behind the Meter,,Final,provider,0,784.63,0,0,784.63,0
+2018-07,4332,61823,"Greenskies Renewable Energy, LLC",,,Final,provider,0,7111.2,0,0,7111.2,0
+2024,13,176,Ajo Improvement Co,Investor Owned,AZPS,O,provider,5396,3315,0,0,8711,0
+2024,53,803,Arizona Public Service Co,Investor Owned,AZPS,O,provider,15579131,16070942,2051331,0,33701404,2572
+2024,371,5729,Electrical Dist No8 Maricopa,Political Subdivision,AZPS,O,provider,.,.,391510,.,391510,695
+2024,458,6957,"Garkane Energy Coop, Inc",Cooperative,WALC,O,provider,27237,19113,.,.,46350,.
+2024,765,12351,City of Mesa - (AZ),Municipal,WALC,O,provider,158340,167792,.,.,326132,.
+2024,809,12919,Morenci Water and Electric,Investor Owned,WALC,O,provider,21078,16742,2702496,0,2740316,2
+2024,838,13314,Navajo Tribal Utility Authority,State,PACE,O,provider,158835,206972,79935,0,445742,2
+2024,841,13318,"Navopache Electric Coop, Inc",Cooperative,TEPC,O,provider,294157,69447,104004,.,467608,413
+2024,1024,15048,Electrical Dist No2 Pinal County,Political Subdivision,WALC,O,provider,66589,147044,61078,.,274711,15
+2024,1117,16572,Salt River Project,Political Subdivision,SRP,O,provider,15307643,13767916,4491678,10037,33577274,49
+2024,1278,18280,Sulphur Springs Valley E C Inc,Cooperative,WALC,O,provider,409660,477743,47879,.,935282,6
+2024,1354,19189,Trico Electric Cooperative Inc,Cooperative,WALC,O,provider,592945,235687,45234,0,873866,34
+2024,1391,19604,USBIA-San Carlos Project,Federal,WALC,O,provider,126426,97721,6386,.,230533,2
+2024,1393,19728,"UNS Electric, Inc",Investor Owned,TEPC,O,provider,1055159,736251,114290,.,1905700,6
+2024,1493,21538,"Mohave Electric Cooperative, Inc.",Cooperative,WALC,O,provider,485505,225019,91312,.,801836,24
+2024,1504,24211,Tucson Electric Power Co,Investor Owned,TEPC,O,provider,3964038,1970104,3029758,284,8964184,558
+2024,1512,25866,Ak-Chin Electric Utility Authority,State,AZPS,O,provider,5016,35199,1127,0,41342,31
+2024,1515,27000,WAPA-- Western Area Power Administration,Federal,WALC,O,provider,0,81254,216819,0,298073,5
+2024,1543,30518,Electrical Dist No3 Pinal County,Political Subdivision,AZPS,O,provider,454173,192543,222524,.,869240,411
+2024,1549,40165,"Dixie Escalante R E A, Inc",Cooperative,PACE,O,provider,36073,13744,.,.,49817,.
+2024,1759,57313,Tesla Inc.,Behind the Meter,AZPS,O,provider,266481,35101,0,0,301582,0
+2024,1760,57313,Tesla Inc.,Behind the Meter,SRP,O,provider,79689,24752,0,0,104441,0
+2024,1761,57313,Tesla Inc.,Behind the Meter,TEPC,O,provider,97113,11610,0,0,108723,0
+2024,1762,57313,Tesla Inc.,Behind the Meter,WALC,O,provider,1782,0,0,0,1782,0
+2024,1965,59086,"Constellation Solar Holding, LLC",Behind the Meter,AZPS,O,provider,0,54906,0,0,54906,0
+2024,1966,59086,"Constellation Solar Holding, LLC",Behind the Meter,TEPC,O,provider,0,19505,0,0,19505,0
+2024,2008,59579,Sunnova,Behind the Meter,AZPS,O,provider,36854,.,.,.,36854,.
+2024,2009,59579,Sunnova,Behind the Meter,PNM,O,provider,39,.,.,.,39,.
+2024,2010,59579,Sunnova,Behind the Meter,SRP,O,provider,7906,.,.,.,7906,.
+2024,2011,59579,Sunnova,Behind the Meter,TEPC,O,provider,20533,.,.,.,20533,.
+2024,2012,59579,Sunnova,Behind the Meter,WALC,O,provider,2204,.,.,.,2204,.
+2024,2085,59580,"SunPower Capital, LLC",Behind the Meter,AZPS,O,provider,81697,.,.,.,81697,.
+2024,2086,59580,"SunPower Capital, LLC",Behind the Meter,CISO,O,provider,2123,.,.,.,2123,.
+2024,2087,59580,"SunPower Capital, LLC",Behind the Meter,PSCO,O,provider,64,.,.,.,64,.
+2024,2088,59580,"SunPower Capital, LLC",Behind the Meter,SRP,O,provider,4653,.,.,.,4653,.
+2024,2089,59580,"SunPower Capital, LLC",Behind the Meter,TEPC,O,provider,24050,.,.,.,24050,.
+2024,2090,59580,"SunPower Capital, LLC",Behind the Meter,WALC,O,provider,2245,.,.,.,2245,.
+2024,2116,59622,"Ahana Renewables, LLC",Behind the Meter,AZPS,O,provider,0,572,0,0,572,0
+2024,2136,59647,Sunrun Inc.,Behind the Meter,AZPS,O,provider,469170,.,.,.,469170,.
+2024,2137,59647,Sunrun Inc.,Behind the Meter,SRP,O,provider,12694,.,.,.,12694,.
+2024,2138,59647,Sunrun Inc.,Behind the Meter,TEPC,O,provider,45002,.,.,.,45002,.
+2024,2139,59647,Sunrun Inc.,Behind the Meter,WALC,O,provider,189,.,.,.,189,.
+2024,2254,59943,Spruce Finance,Behind the Meter,AZPS,O,provider,41092,0,0,0,41092,0
+2024,2275,60025,Greenbacker Renewable Energy Corporation,Behind the Meter,TEPC,O,provider,0,1289,0,0,1289,0
+2024,2328,60981,"TerraForm US Energy Services, LLC",Behind the Meter,AZPS,O,provider,0,16628,0,0,16628,0
+2024,2522,65261,Gila River Indian Utility Authority (GRICUA),Cooperative,WALC,O,provider,47079,231658,.,.,278737,.
+2024,2555,66026,"Palmetto Solar, LLC",Behind the Meter,AZPS,O,provider,18078,.,.,.,18078,.
+2024,2556,66026,"Palmetto Solar, LLC",Behind the Meter,SRP,O,provider,5373,.,.,.,5373,.
+2024,2557,66026,"Palmetto Solar, LLC",Behind the Meter,TEPC,O,provider,3309,.,.,.,3309,.
+2024,2558,66026,"Palmetto Solar, LLC",Behind the Meter,WALC,O,provider,5036,.,.,.,5036,.
+2024,2589,66036,"EverBright, LLC",Behind the Meter,AZPS,O,provider,15149,.,.,.,15149,.
+2024,2650,99999,Adjustment 2024,,AZPS,I,adjustment,58707,151892,354508,0,565107,668
+2024,2651,99999,Adjustment 2024,,CISO,I,adjustment,0,0,0,0,0,0
+2024,2652,99999,Adjustment 2024,,PSCO,I,adjustment,0,0,0,0,0,0
+2024,2653,99999,Adjustment 2024,,PNM,I,adjustment,2359,402,2542,0,5303,23
+2024,2654,99999,Adjustment 2024,,SRP,I,adjustment,1111,707784,61076,0,769971,340
+2024,2655,99999,Adjustment 2024,,TEPC,I,adjustment,0,23657,0,0,23657,0
+2024,2656,99999,Adjustment 2024,,WALC,I,adjustment,335749,285852,222393,0,843994,1699
+2024-07,3762,0,State Adjustment 2024,,,Final,adjustment,243893.601,261636.634,135972.344,0.008,641502.587,4342
+2024-07,3763,176,Ajo Improvement Co,Investor Owned,,Final,provider,759,441,0,0,1200,0
+2024-07,3764,803,Arizona Public Service Co,Investor Owned,,Final,provider,2257326.059,1685537.147,180638.082,0,4123501.288,2574
+2024-07,3765,12919,Morenci Water and Electric,Investor Owned,,Final,provider,2580.4,1683.7,224152.7,0,228416.8,2
+2024-07,3766,13314,Navajo Tribal Utility Authority,State,,Final,provider,10540,15516,4770,0,30826,4
+2024-07,3767,16572,Salt River Project,Political Subdivision,,Final,provider,2268831,1546879.55,416758,963.454,4233432.004,51
+2024-07,3768,19189,Trico Electric Cooperative Inc,Cooperative,,Final,provider,76548.51,23703.25,4010.22,0,104261.98,30
+2024-07,3769,19728,"UNS Electric, Inc",Investor Owned,,Final,provider,153326.612,82684.822,11327.996,0,247339.43,7
+2024-07,3770,21538,"Mohave Electric Cooperative, Inc.",Cooperative,,Final,provider,91214.5,32343.8,9143.3,0,132701.6,23
+2024-07,3771,24211,Tucson Electric Power Co,Investor Owned,,Final,provider,551480.907,229374.21,292581.666,34.722,1073471.505,569
+2024-07,3772,25866,Ak-Chin Electric Utility Authority,State,,Final,provider,807,3561,157,0,4525,33
+2024-07,3773,27000,WAPA-- Western Area Power Administration,Federal,,Final,provider,0,8094.562,24255.6,0,32350.162,5
+2024-07,3774,57313,Tesla Inc.,Behind the Meter,,Final,provider,45073.005,7400.963,0,0,52473.968,0
+2024-07,3775,59086,"Constellation Solar Holding, LLC",Behind the Meter,,Final,provider,0,7343.311,0,0,7343.311,0
+2024-07,3776,59579,Sunnova,Behind the Meter,,Final,provider,12742.94,0,0,0,12742.94,0
+2024-07,3777,59580,"SunStrong Management, LLC",Behind the Meter,,Final,provider,11803.096,0,0,0,11803.096,0
+2024-07,3778,59622,"Ahana Renewables, LLC",Behind the Meter,,Final,provider,0,109.63,0,0,109.63,0
+2024-07,3779,59647,Sunrun Inc.,Behind the Meter,,Final,provider,55499.682,0,0,0,55499.682,0
+2024-07,3780,59943,Spruce Finance,Behind the Meter,,Final,provider,4078.758,0,0,0,4078.758,0
+2024-07,3781,60025,Greenbacker Renewable Energy Corporation,Behind the Meter,,Final,provider,0,116.94,0,0,116.94,0
+2024-07,3782,60981,"TerraForm US Energy Services, LLC",Behind the Meter,,Final,provider,0,1605.666,0,0,1605.666,0
+2024-07,3783,66026,Palmetto,Behind the Meter,,Final,provider,5042.223,0,0,0,5042.223,0
+2024-07,3784,66036,"EverBright, LLC",Behind the Meter,,Final,provider,1835.215,0,0,0,1835.215,0

@@ -1,0 +1,79 @@
+{
+  "state": {
+    "annual_mwh": {
+      "Total net generation": 116026511,
+      "Total international imports": 0,
+      "Net interstate imports": 0,
+      "Total electric industry sales": 90843288,
+      "Direct use": 549614,
+      "Total international exports": 2384,
+      "Estimated losses": 4238707,
+      "Unaccounted": 719321,
+      "Net interstate exports": 19673197
+    },
+    "july_gwh": {
+      "net_generation": 12620.22374,
+      "sales": 11006.17979
+    }
+  },
+  "source_comparison": {
+    "values_checked": {
+      "az_region_jul.json": 2229,
+      "az_he_20240801.json": 3,
+      "SRP_ties.json": 1176,
+      "TEPC_ties.json": 840,
+      "region_20240715-21.json": 1512
+    },
+    "differences_api_then_pudl_mwh": [
+      [
+        "2024-07-14T12:00:00+00:00",
+        "SRP",
+        "demand",
+        4838,
+        4839.0
+      ]
+    ]
+  },
+  "pair_discrepancies_h": {
+    "AZPS": 0,
+    "SRP": 24,
+    "TEPC": 0
+  },
+  "july": {
+    "hours": 744,
+    "mwh": {
+      "generation": 10392369,
+      "demand": 10607892,
+      "reported_out": -215513,
+      "balance_error": -10,
+      "uncancelled_internal": -153547,
+      "external_out": -62333,
+      "total_minus_pairs": 367,
+      "positive_external_reports": 2020122,
+      "negative_external_magnitude": 2082455
+    },
+    "max_abs_total_minus_pairs_mwh": 931,
+    "external_export_hours": 375,
+    "external_import_hours": 369,
+    "simultaneous_hours": 744
+  },
+  "week": {
+    "hours": 168,
+    "mwh": {
+      "generation": 2366727,
+      "demand": 2389329,
+      "reported_out": -22600,
+      "balance_error": -2,
+      "uncancelled_internal": -30792,
+      "external_out": 8192,
+      "total_minus_pairs": 0,
+      "positive_external_reports": 458306,
+      "negative_external_magnitude": 450114
+    },
+    "max_abs_total_minus_pairs_mwh": 0,
+    "external_export_hours": 89,
+    "external_import_hours": 79,
+    "simultaneous_hours": 168
+  },
+  "hourly_sha256": "41ecb98f3b4314f5478abe576f96f884f3838abccfbdd1805e0ac9bdcada1c0c"
+}
