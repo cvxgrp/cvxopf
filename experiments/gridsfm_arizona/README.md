@@ -1,11 +1,17 @@
 # Modeling Arizona's electric grid with CVXOPF
 
-We use the 730 buses and 1,356 branches in Microsoft's
-[GridSFM Arizona model](https://huggingface.co/datasets/microsoft/GridSFM_US_power_grid/blob/2d770f48cb79cd8e5eae662a780edcb3ecec6c14/16h/arizona_model.json)
-to study how transmission constraints affect generation and battery
-operation over time. We started by reproducing a published AC optimal
-power flow (OPF) solution for a single hour. Our largest full AC OPF
-study to date covers **an entire week in one optimization**.
+On a hot summer afternoon, a battery can supply power now or save its
+energy for the evening, when solar generation falls. Where the battery
+connects to the grid matters too: a heavily loaded transmission line
+can limit how much of that power reaches the customers who need it.
+
+We use CVXOPF to study these decisions on the 730 buses and 1,356 branches
+of Microsoft's [GridSFM Arizona model](https://huggingface.co/datasets/microsoft/GridSFM_US_power_grid/blob/2d770f48cb79cd8e5eae662a780edcb3ecec6c14/16h/arizona_model.json).
+Given hourly demand, available generation, equipment limits and costs,
+the optimization chooses how much each plant generates and when each
+battery charges or discharges. We started by reproducing a published AC
+optimal power flow (OPF) solution for a single hour. Our largest full AC
+OPF study to date covers **an entire week in one optimization**.
 
 ## A week of AC dispatch in under six minutes
 
@@ -49,23 +55,69 @@ in the standalone Arizona case. Lines connect bus coordinates; they
 are not surveyed routes. [Map details](reconstruction/GEOGRAPHY.md) ·
 [Border connections](reconstruction/BORDER.md)
 
-The [study plan](ARIZONA_MODEL_PLAN.md) covers all 744 hours of July
-so we can compare demand and generation with monthly records before
-extracting July 15–21. The [network and equipment inventories](reconstruction/README.md)
-are available for review. Hourly demand at substations, plant connections
-and physical flows across the state boundary still need to be established.
+Our [Arizona model plan](ARIZONA_MODEL_PLAN.md) covers all 744 hours of
+July so we can compare demand and generation with monthly records before
+extracting July 15–21. We've compiled the [network and equipment inventories](reconstruction/README.md).
+Our next step is to estimate how much power customers draw from each
+substation each hour.
 
-- **Demand.** We plan to reconcile [county estimates with retail sales](reconstruction/DEMAND.md)
-  by sector. Modeling [large industrial customers](reconstruction/INDUSTRIAL.md)
-  such as copper mines separately requires removing their share of the
-  county estimates first.
-- **Generation and storage.** We used U.S. Energy Information Administration
-  records to identify [power plants](reconstruction/FLEET.md) and
-  [28 batteries](reconstruction/STORAGE.md) in operation before July.
-  The earlier studies included 12 batteries.
-- **Geography.** We identified [possible plant connections](reconstruction/STATIONS.md)
-  and examined where [balancing-area boundaries](reconstruction/EXCHANGE.md)
-  differ from the state border.
+### Estimating and checking hourly demand
+
+In the [weekly studies](#week008-spatially-varying-demand-unchanged-weekly-energy),
+we used county estimates to redistribute a fixed amount of demand among
+buses each hour. In the new model, we want to estimate the total as well
+as its location and timing. In an [early comparison](data_sources/LAB_NOTES.md#2026-12-14--reconstructing-demand-for-an-arizona-boundary),
+two estimates with the same weekly energy put peak demand **3.5 GW apart**,
+on different days. Matching energy alone leaves a lot of uncertainty
+about when and where the grid will be under stress.
+
+We'll start with [simulated electricity use by customer sector](reconstruction/DEMAND.md)
+in all 15 counties. For homes and commercial buildings, we'll use a
+statistical model (TSGAM) to estimate hourly demand from July 2024 weather
+and calendar patterns. First we need to resolve [gaps in the 2018 inputs](reconstruction/SECTOR_CHECKS.md):
+the building models account for only 17.0 TWh of the 29.7 TWh reported
+as commercial sales that year.
+
+Large industrial customers need a different approach. The [Morenci and
+Safford copper mines](reconstruction/INDUSTRIAL.md) are in different
+counties. Their combined electricity use in 2024 matches the utility's
+industrial sales to within rounding, but the monthly sales figures
+don't tell us how much each mine used. We'll remove any overlap with
+the county estimates, model the two sites separately and test how much
+the assumed split matters.
+
+Before scheduling generation, we'll use a separate optimization to
+[reconcile the estimates with reported electricity use](ARIZONA_MODEL_PLAN.md#32-adapt-regrow-to-the-observations).
+This method, developed under REGROW, adjusts each profile's average
+demand and the size of its hourly swings while keeping the profile close
+to the original estimate. Monthly utility sales by sector help constrain
+the averages. Where available, peak demand and hourly readings help
+constrain the swings. In each comparison we need to account for
+[what the meter sees](reconstruction/DEMAND.md#what-the-meter-sees),
+including electricity customers generate and use on site.
+
+Finally, we'll use utility service maps and the locations of buildings
+and large customers to estimate which substations serve them. We'll reserve
+July substation measurements of real and reactive power (MW and MVAr)
+for an [independent check](reconstruction/DEMAND.md#validation-design-for-review-before-a-fit)
+of both the original and adjusted estimates. **The new load model has
+not yet been fitted or validated.**
+
+### Generation, storage and power exchanged with neighboring states
+
+We used U.S. Energy Information Administration records to identify
+[power plants](reconstruction/FLEET.md) and [28 batteries](reconstruction/STORAGE.md)
+in operation before July, compared with 12 batteries in the earlier studies.
+We're checking [where these facilities connect](reconstruction/STATIONS.md)
+and which share a connection limit. For solar and wind plants, the plan
+is to use local weather and equipment specifications to estimate how much
+power each could produce each hour. The optimizer decides how much to use.
+
+We also need to distinguish [utility transactions from physical power
+flows](reconstruction/EXCHANGE.md). For example, a solar plant in Arizona
+can serve customers in California. We need to represent both the generation
+at the plant and the export on the transmission network. Monthly sales
+alone tell us neither the hour nor the route of that delivery.
 
 To extract and verify the network without using a published dispatch or
 running an optimizer, follow the [reconstruction instructions](reconstruction/README.md#rebuild-without-the-operating-case-or-past-results).
