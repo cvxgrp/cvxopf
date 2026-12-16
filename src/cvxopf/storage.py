@@ -480,6 +480,8 @@ def ac_operating_constraints(
         constraints = _normalized_capability_constraints(
             b, b_q, rating, use_soc
         )
+    elif use_soc:
+        constraints = [_inverter_cone(b, b_q, rating)]
     else:
         constraints = [
             cp.sum_squares(cp.vstack([b[s], b_q[s]]))
@@ -504,6 +506,8 @@ def vectorized_ac_operating_constraints(
         capability = _normalized_capability_constraints(
             b, b_q, rating[:, None], use_soc
         )
+    elif use_soc:
+        capability = [_inverter_cone(b, b_q, rating[:, None])]
     else:
         capability = [cp.square(b) + cp.square(b_q)
                       <= rating[:, None] ** 2]
@@ -513,14 +517,22 @@ def vectorized_ac_operating_constraints(
     ]
 
 
+def _inverter_cone(
+    b: cp.Expression, b_q: cp.Expression, rating: float | np.ndarray,
+) -> cp.SOC:
+    """One cone per inverter and interval, with net power in the two channels."""
+    channels = cp.vstack([cp.vec(b, order="F"), cp.vec(b_q, order="F")])
+    radii = np.broadcast_to(rating, b.shape).reshape(-1, order="F")
+    return cp.SOC(radii, channels, axis=0)
+
+
 def _normalized_capability_constraints(
     b: cp.Expression, b_q: cp.Expression, rating: np.ndarray, use_soc: bool,
 ) -> list[cp.Constraint]:
     """Represent the existing disk in rating-normalized, dimensionless power."""
     p_unit, q_unit = cp.multiply(1 / rating, b), cp.multiply(1 / rating, b_q)
     if use_soc:
-        channels = cp.vstack([cp.vec(p_unit, order="F"), cp.vec(q_unit, order="F")])
-        return [cp.SOC(np.ones(b.size), channels, axis=0)]
+        return [_inverter_cone(p_unit, q_unit, 1.)]
     return [cp.square(p_unit) + cp.square(q_unit) <= 1]
 
 

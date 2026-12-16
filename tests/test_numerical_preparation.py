@@ -421,7 +421,7 @@ def test_lossy_normalized_net_region_and_direct_cones(shape, use_soc):
     else:
         energy = soc
         operating = storage.ac_operating_constraints
-    original = operating(units, net, reactive, energy)
+    original = operating(units, net, reactive, energy, use_soc=use_soc)
     prepared = operating(units, net, reactive, energy, normalize_limits=True, use_soc=use_soc)
     assert all(c.is_dcp() for c in prepared)
     radii = np.array([10., 1000.]).reshape((2,) + (1,) * (len(shape)-1))
@@ -436,18 +436,18 @@ def test_lossy_normalized_net_region_and_direct_cones(shape, use_soc):
             for constraints in (original, prepared):
                 assert all(np.max(c.violation()) < 1e-8 for c in constraints) == feasible
     if use_soc:
-        cone = prepared[0]
-        assert isinstance(cone, cp.constraints.second_order.SOC)
-        data, _, _ = cp.Problem(cp.Minimize(0), [cone]).get_problem_data(cp.CLARABEL)
-        assert data["A"].shape == (3*charge.size, 3*charge.size)
-        assert data["dims"].soc == [3]*charge.size
-        assert data["dims"].nonneg == data["dims"].zero == 0
+        for cone in (original[0], prepared[0]):
+            assert isinstance(cone, cp.constraints.second_order.SOC)
+            data, _, _ = cp.Problem(cp.Minimize(0), [cone]).get_problem_data(cp.CLARABEL)
+            assert data["A"].shape == (3*charge.size, 3*charge.size)
+            assert data["dims"].soc == [3]*charge.size
+            assert data["dims"].nonneg == data["dims"].zero == 0
 
 
 @pytest.mark.parametrize("formulation", ["ac", "socp"])
 @pytest.mark.parametrize("assembly", ASSEMBLIES)
 @pytest.mark.parametrize("enabled", [False, True])
-def test_lossy_adapter_forwards_only_enabled_capability_options(
+def test_storage_with_losses_uses_native_socp_inverter_cones(
     monkeypatch, formulation, assembly, enabled
 ):
     name = ("vectorized_ac_operating_constraints" if assembly == "vectorized" else "ac_operating_constraints")
@@ -460,9 +460,10 @@ def test_lossy_adapter_forwards_only_enabled_capability_options(
     monkeypatch.setattr(storage, name, capture)
     _build(formulation, assembly, NumericalPreparation(normalize_device_limits=enabled),
            [_lossy_unit()])
-    assert calls and all(options == (
-        {"normalize_limits": True, "use_soc": formulation == "socp"} if enabled else {}
-    ) for options in calls)
+    expected = {"use_soc": True} if formulation == "socp" else {}
+    if enabled:
+        expected = {"normalize_limits": True, "use_soc": formulation == "socp"}
+    assert calls and all(options == expected for options in calls)
 
 
 @pytest.mark.parametrize(

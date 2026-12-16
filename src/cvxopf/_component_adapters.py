@@ -126,11 +126,14 @@ def _selected_box(
     return emit_exact_box(variable, box, family, representation)
 
 
-def _capability_options(context: StepContext | VectorizedContext) -> dict[str, bool]:
-    """Keep disabled component invocations unchanged, including keyword shape."""
-    if not context.numerical_preparation.normalize_device_limits:
-        return {}
-    return {"normalize_limits": True, "use_soc": context.formulation == "socp"}
+def _capability_options(
+    context: StepContext | VectorizedContext, *, native_soc: bool = False,
+) -> dict[str, bool]:
+    if context.numerical_preparation.normalize_device_limits:
+        return {"normalize_limits": True, "use_soc": context.formulation == "socp"}
+    if native_soc and context.formulation == "socp":
+        return {"use_soc": True}
+    return {}
 
 
 def _time_major_values(
@@ -1192,7 +1195,7 @@ def _storage_operating_constraints(
             power,
             variables["b_q"],
             variables["soc"],
-            **_capability_options(context),
+            **_capability_options(context, native_soc="p_ch" in variables),
         )
     else:
         constraints = storage.dc_operating_constraints(
@@ -1297,7 +1300,7 @@ def _storage_vectorized_assembly(
         )
         operating = tuple(storage.vectorized_ac_operating_constraints(
             list(units), power, variables["b_q"], soc,
-            **_capability_options(context),
+            **_capability_options(context, native_soc="p_ch" in variables),
         ))
     else:
         p_pu, q_pu, scale = storage.dc_injections(
