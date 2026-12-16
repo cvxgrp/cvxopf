@@ -14,6 +14,10 @@ MODEL = 0
 NCOST = 3
 
 
+PWLProfile = tuple[tuple[float | np.ndarray, ...], ...]
+CostSchedules = dict[int, dict[int, np.ndarray] | PWLProfile]
+
+
 def _lower_convex_hull(x: np.ndarray, f: np.ndarray) -> tuple:
     """
     Return the lower convex envelope breakpoints of a PWL cost curve.
@@ -94,6 +98,11 @@ def _pwl_cost_expr(x: np.ndarray, f: np.ndarray, Pg_MW) -> cp.Expression:
     cost : cp.Expression
         Scalar CVXPY expression for this generator's PWL cost.
     """
+    return _pwl_segments_expr(_pwl_segments(x, f), Pg_MW)
+
+
+def _pwl_segments(x: np.ndarray, f: np.ndarray):
+    """Return the left endpoint (MW, cost) and slope of each supporting line."""
     x = np.asarray(x, dtype=float)
     f = np.asarray(f, dtype=float)
 
@@ -113,18 +122,39 @@ def _pwl_cost_expr(x: np.ndarray, f: np.ndarray, Pg_MW) -> cp.Expression:
         x, f = _lower_convex_hull(x, f)
         m = np.diff(f) / np.diff(x)
 
-    # Each affine piece anchored at its left breakpoint, extended over the
-    # whole domain: f[i] + m[i] * (Pg - x[i]). Their pointwise maximum is the
-    # convex curve. A single segment (2 breakpoints, or a hull that collapsed
-    # to one line) is affine on its own -- cp.maximum needs >= 2 args, so
-    # return the lone piece directly.
-    pieces = [f[i] + m[i] * (Pg_MW - x[i]) for i in range(len(m))]
+    return zip(x[:-1], f[:-1], m, strict=True)
+
+
+def _pwl_segments_expr(segments, power_mw, step=None) -> cp.Expression:
+    """Evaluate the maximum of the supporting lines at the requested power."""
+    if step is not None:
+        segments = [
+            tuple(v[step] if isinstance(v, np.ndarray) else v for v in line) for line in segments
+        ]
+    pieces = [cost + cp.multiply(slope, power_mw - mw) for mw, cost, slope in segments]
     if len(pieces) == 1:
         return pieces[0]
     return cp.maximum(*pieces)
 
 
-def poly_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
+def pwl_cost_profile(curves, indices: np.ndarray) -> PWLProfile:
+    """Build time-dependent supporting lines from the distinct curves."""
+    segments = [list(_pwl_segments(*np.asarray(curve).T)) for curve in curves]
+
+    def parameter(piece, column):
+        # Repeating the last line of a shorter curve leaves its maximum unchanged.
+        values = [lines[min(piece, len(lines) - 1)][column] for lines in segments]
+        if all(v == values[0] for v in values):
+            return float(values[0])
+        return np.asarray(values)[indices]
+
+    return tuple(tuple(parameter(i, col) for col in range(3))
+                 for i in range(max(map(len, segments))))
+
+
+def poly_cost_expr(
+    gencost: np.ndarray, Pg_MW, *, schedules: CostSchedules | None = None, step: int | None = None,
+) -> cp.Expression:
     """
     Build a generator cost expression from a MATPOWER gencost array.
 
@@ -155,6 +185,11 @@ def poly_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
         Generator real power output in MW (not per-unit). May be a
         cp.Variable of shape (ng,), or a list of scalar CVXPY expressions,
         one per generator.
+    schedules : dict, optional
+        Prepared costs for generators with scheduled coefficients or curves.
+        All other generators use their MATPOWER row.
+    step : int, optional
+        Select one interval, or leave unset for a time-last power matrix.
 
     Returns
     -------
@@ -169,7 +204,11 @@ def poly_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
     cost = 0
     for k in range(gencost.shape[0]):
         model = int(gencost[k, MODEL])
+        schedule = schedules.get(k) if schedules else None
         if model == 1:
+            if isinstance(schedule, tuple):
+                cost = cost + _pwl_segments_expr(schedule, Pg_MW[k], step)
+                continue
             n = int(gencost[k, NCOST])
             pts = gencost[k, 4 : 4 + 2 * n]
             x = pts[0::2]
@@ -186,17 +225,18 @@ def poly_cost_expr(gencost: np.ndarray, Pg_MW) -> cp.Expression:
         expr = 0
         degree = n - 1
         for i, c in enumerate(coeffs):
-            cf = float(c)
             p = degree - i  # power for this coefficient
-            if cf == 0.0:
-                continue
+            if isinstance(schedule, dict) and p in schedule:
+                c = schedule[p] if step is None else schedule[p][step]
+            if not isinstance(c, np.ndarray):
+                c = float(c)
+                if c == 0.0:
+                    continue
             if p == 0:
-                expr = expr + cf
-            elif p == 1:
-                expr = expr + cf * x
-            elif p == 2:
-                expr = expr + cf * cp.square(x)
-            else:
-                expr = expr + cf * cp.power(x, p)
+                expr = expr + c
+                continue
+            monomial = x if p == 1 else cp.power(x, p)
+            # A time-varying coefficient multiplies its matching MW interval.
+            expr = expr + (cp.multiply(c, monomial) if isinstance(c, np.ndarray) else c * monomial)
         cost = cost + expr
     return cost

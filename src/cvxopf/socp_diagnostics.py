@@ -129,8 +129,10 @@ def _device_audit(build, results, inputs, tol):
     generators = units.get("generator", ())
     pg, qg = get("Pg", len(generators)), get("Qg", len(generators))
     base = inputs["case"]["baseMVA"]
-    box("generator_p", pg, a["Pgmin"] * base, a["Pgmax"] * base)
-    box("generator_q", qg, a["Qgmin"] * base, a["Qgmax"] * base, "MVAr")
+    box("generator_p", pg, a.get("Pgmin_series", a["Pgmin"]) * base,
+        a.get("Pgmax_series", a["Pgmax"]) * base)
+    box("generator_q", qg, a.get("Qgmin_series", a["Qgmin"]) * base,
+        a.get("Qgmax_series", a["Qgmax"]) * base, "MVAr")
     injection += (pg + 1j * qg) @ a["Cg"].T
 
     p, q = a["_load_p_mw_by_step"].copy(), a["_load_q_mvar_by_step"].copy()
@@ -147,8 +149,9 @@ def _device_audit(build, results, inputs, tol):
     storage = units.get("storage", ())
     if storage:
         b, bq, soc = (get(key, len(storage)) for key in ("b", "b_q", "soc"))
-        check("storage_capability", np.hypot(b, bq) - a["storage_apparent_power_rating"], "MVA")
-        box("storage_energy", soc, 0, a["storage_capacity"], "MWh", tol.energy)
+        check("storage_capability", np.hypot(b, bq)
+              - a.get("storage_apparent_power_rating_series", a["storage_apparent_power_rating"]), "MVA")
+        box("storage_energy", soc, 0, a.get("storage_capacity_series", a["storage_capacity"]), "MWh", tol.energy)
         previous = np.vstack([a["storage_initial_soc"], soc[:-1]])
         check("storage_transition", np.abs(soc - previous + build.data["delta"] * b), "MWh", tol.energy)
         target_violation = np.zeros((1, len(storage)))
@@ -169,8 +172,9 @@ def _device_audit(build, results, inputs, tol):
         b = discharge - charge
         check("lossy_storage_charge", -charge)
         check("lossy_storage_discharge", -discharge)
-        check("lossy_storage_capability", np.hypot(b, bq) - a["ls_apparent_power_rating"], "MVA")
-        box("lossy_storage_energy", soc, 0, a["ls_capacity"], "MWh", tol.energy)
+        check("lossy_storage_capability", np.hypot(b, bq)
+              - a.get("ls_apparent_power_rating_series", a["ls_apparent_power_rating"]), "MVA")
+        box("lossy_storage_energy", soc, 0, a.get("ls_capacity_series", a["ls_capacity"]), "MWh", tol.energy)
         previous = np.vstack([a["ls_initial_soc"], soc[:-1]])
         delta = build.data["delta"]
         # Reconstruct from the frozen physical parameters, not reported losses

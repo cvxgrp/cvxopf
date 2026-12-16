@@ -59,10 +59,9 @@ Dispatch depends on the physical system and its costs:
 - load-shedding cost; and
 - the energy already stored at the start of each interval.
 
-There is no built-in input for a market-price time series. Instead, the model
-represents generation costs, available resources, network restrictions and
-the cost of unserved load directly. This is useful for outage and recovery
-studies, where historical prices may describe a very different physical system.
+A dispatchable generator can represent a time-dependent market price through
+its linear cost coefficient. Historical prices may describe a different
+physical system from an outage or recovery scenario.
 
 Tariffs or contracts can be represented through explicitly defined costs or
 constraints when they are part of the question being studied.
@@ -375,6 +374,15 @@ build = build_opf(network_case, formulation="ac", generators=generators)
 If you omit `generators=`, the builder reads the MATPOWER `gen` and `gencost`
 tables. A supplied generator list replaces those tables, which may then be
 absent. Building a problem does not modify the input case dictionary.
+
+#### Time-dependent costs and capacity
+
+In a multistep OPF, each generator P/Q limit and each polynomial coefficient
+accepts a scalar or a sequence of exactly `T` finite values. For example,
+`p_max_mw=(80, 50)` and `cost_coeffs=(0, 2, (0.02, 0.04))` change the limit
+and quadratic cost between two intervals. For piecewise-linear generation,
+pass one curve in `cost_points` or one curve per interval. Each curve can have
+its own knots. Equal values use the static model path.
 
 ## Multi-step example
 
@@ -721,6 +729,14 @@ at the horizon boundary and is not scaled by `delta`. Stage-cost rates are
 integrated over time, so a fixed terminal weight retains its meaning when the
 same physical signals are represented at a finer resolution. See
 `examples/case9_storage_terminal.py` for a side-by-side comparison.
+
+### Time-dependent battery capacity
+
+For both battery models, `apparent_power_rating` and `capacity` accept a
+positive scalar or `T` finite, nonnegative interval limits. The rating
+bounds inverter power (MVA in AC/SOCP, MW in DC). The capacity bounds
+post-step stored energy in MWh. Initial SoC must fit the first capacity and
+a terminal target must fit the last.
 
 ## Lossy batteries
 

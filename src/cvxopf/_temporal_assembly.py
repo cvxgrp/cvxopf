@@ -9,10 +9,49 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum
+from math import isfinite
 from types import MappingProxyType
-from typing import Literal, Mapping
+from typing import Literal, Mapping, Sequence
 
 import numpy as np
+
+
+_REAL_TYPES = (int, float, np.integer, np.floating)
+ScalarOrSeries = float | Sequence[float] | np.ndarray
+
+
+def is_schedule(value) -> bool:
+    """Identify a sequence without materializing it as a time array."""
+    return not np.isscalar(value) and not (isinstance(value, np.ndarray) and value.ndim == 0)
+
+
+def numeric_profile(value, label: str, steps: int) -> float | np.ndarray:
+    """Validate an interval input and keep a scalar when all modeled values agree."""
+    if isinstance(value, (tuple, list)) and value:
+        if len(value) != steps:
+            raise ValueError(f"{label} must have exactly {steps} values, got {len(value)}")
+        first = value[0]
+        if isinstance(first, _REAL_TYPES) and not isinstance(first, bool) and all(
+            x is first or (isinstance(x, _REAL_TYPES) and x == first) for x in value
+        ):
+            value = first
+    try:
+        if isinstance(value, _REAL_TYPES) and not isinstance(value, bool):
+            if not isfinite(value):
+                raise ValueError
+            return float(value)
+        a = np.asarray(value)
+        if a.dtype.kind not in "iuf" or a.ndim > 1 or not a.size:
+            raise ValueError
+        low, high = float(a.min()), float(a.max())
+        if not (isfinite(low) and isfinite(high)):
+            raise ValueError
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{label} must be a finite real scalar or a one-dimensional sequence of finite values") from exc
+    if a.ndim and len(a) != steps:
+        raise ValueError(f"{label} must have exactly {steps} values, got {len(a)}")
+    return low if low == high else a.astype(float, copy=False)
+
 
 Formulation = Literal["ac", "socp", "lossy_dc", "singlenode_dc"]
 

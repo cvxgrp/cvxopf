@@ -56,13 +56,14 @@ class StorageUnitLossy:
     ----------
     bus : int
         Bus ID in external (MATPOWER) numbering.
-    apparent_power_rating : float
+    apparent_power_rating : float or sequence of float
         Rating S (MVA) on net power b = p_dis - p_ch, as for
         StorageUnitIdeal: AC/SOCP b^2 + b_q^2 <= S^2, DC |b| <= S.
-    capacity : float
-        Energy capacity (MWh). Must be > 0.
+    capacity : float or sequence of float
+        Maximum stored energy (MWh) at each step.
     initial_soc : float
-        Initial state of charge (MWh), 0 <= initial_soc <= capacity.
+        Initial state of charge (MWh), bounded by the first interval's
+        capacity. Must be nonnegative.
     charge_efficiency : float
         Fraction of charging power stored, 0 < eta_ch <= 1.
     discharge_efficiency : float
@@ -80,10 +81,12 @@ class StorageUnitLossy:
     device_id : str | None
         Optional stable device identity. When omitted, the builder publishes
         a build-local positional label such as ``"lossy_storage_0"``.
+    Power and energy limits accept a scalar or one value per interval, with
+    the same units and boundary rules as StorageUnitIdeal.
     """
     bus:                     int
-    apparent_power_rating:   float
-    capacity:                float
+    apparent_power_rating:   storage.ScalarOrSeries
+    capacity:                storage.ScalarOrSeries
     initial_soc:             float
     charge_efficiency:       float
     discharge_efficiency:    float
@@ -100,9 +103,9 @@ class StorageUnitLossy:
 # Validation and prepared data
 # ---------------------------------------------------------------------------
 
-def _validate_lossy_storage(storage_units: list, ext_bus_ids: set) -> None:
+def _validate_lossy_storage(storage_units: list, ext_bus_ids: set, *, horizon_steps: int = 1) -> dict:
     """Validate shared storage fields, then the lossy-only fields."""
-    storage._validate_storage(storage_units, ext_bus_ids)
+    limits = storage._validate_storage(storage_units, ext_bus_ids, horizon_steps=horizon_steps)
     for i, unit in enumerate(storage_units):
         for name in ("charge_efficiency", "discharge_efficiency"):
             value = getattr(unit, name)
@@ -123,6 +126,7 @@ def _validate_lossy_storage(storage_units: list, ext_bus_ids: set) -> None:
                 "throughput regularization penalizes simultaneous charging "
                 f"and discharging, got {unit.aging_weight}"
             )
+    return limits
 
 
 def _device_identity(storage_units: list) -> tuple[np.ndarray, np.ndarray]:
@@ -158,7 +162,7 @@ def _parameter_values(storage_units: list, name: str, like=None) -> np.ndarray:
 def _static_data(storage_units: list) -> dict:
     """Vectorize static lossy-storage fields into numpy arrays."""
     numeric_fields = (
-        "apparent_power_rating", "capacity", "initial_soc",
+        "initial_soc",
         "charge_efficiency", "discharge_efficiency", "self_discharge_per_month",
         "aging_weight", "terminal_soc", "terminal_weight",
     )
@@ -186,11 +190,13 @@ def _prepare_data(
     ext_to_int: dict,
     ext_bus_ids: set,
     delta: float,
+    *,
+    horizon_steps: int = 1,
 ) -> dict:
     """Validate and prepare formulation-independent lossy-storage data."""
-    _validate_lossy_storage(storage_units, ext_bus_ids)
+    limits = _validate_lossy_storage(storage_units, ext_bus_ids, horizon_steps=horizon_steps)
     device_ids, device_id_is_explicit = _device_identity(storage_units)
-    return {
+    prepared = {
         "n_ls": len(storage_units),
         "Cls": storage._make_storage_incidence_matrix(storage_units, nb, ext_to_int),
         "ls_bus": np.array(
@@ -201,7 +207,9 @@ def _prepare_data(
         "ls_delta": float(delta),
         "ls_retention": _retention(storage_units, delta),
         **_static_data(storage_units),
+        **{f"ls_{key}": value for key, value in limits.items()},
     }
+    return prepared
 
 
 # ---------------------------------------------------------------------------
@@ -230,6 +238,8 @@ def operating_constraints(
     *,
     normalize_limits: bool = False,
     use_soc: bool = False,
+    rating: np.ndarray | None = None,
+    capacity: np.ndarray | None = None,
 ) -> list[cp.Constraint]:
     """Ideal-storage operating set on net power b = p_dis - p_ch.
 
@@ -237,22 +247,23 @@ def operating_constraints(
     and SoC bounds. ``soc`` is the post-step energy: (ns,) per step or
     (ns, T) time-last.
     """
-    rating = _parameter_values(storage_units, "apparent_power_rating", p_ch)
+    if rating is None:
+        rating = storage._operating_limit(storage_units, "apparent_power_rating", p_ch)
+    if capacity is None:
+        capacity = storage._operating_limit(storage_units, "capacity", soc)
     net = p_dis - p_ch
     constraints = [
         p_ch >= 0,
         p_dis >= 0,
         soc >= 0,
-        soc <= _parameter_values(storage_units, "capacity", soc),
+        soc <= capacity,
     ]
     if b_q is None:
         constraints += [net >= -rating, net <= rating]
-    elif normalize_limits:
-        constraints.extend(storage._normalized_capability_constraints(
-            net, b_q, rating, use_soc
-        ))
     else:
-        constraints.append(cp.square(net) + cp.square(b_q) <= rating ** 2)
+        constraints.extend(storage._capability_constraints(
+            net, b_q, rating, normalize_limits, use_soc
+        ))
     return constraints
 
 

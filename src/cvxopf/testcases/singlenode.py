@@ -59,7 +59,7 @@ def make_singlenode_case(
     VMAX = 11
     VMIN = 12
 
-    _validate_generators(generators, {1})
+    generators, _, _ = _validate_generators(generators, {1})
 
     # Build bus table: single bus
     bus = np.zeros((1, 13))

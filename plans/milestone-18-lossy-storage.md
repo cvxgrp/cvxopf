@@ -337,6 +337,9 @@ decision, 2026-10-21). `p_ch >= 0`, `p_dis >= 0`, and net injection
 set with `S = apparent_power_rating`: AC/SOCP `b^2 + b_q^2 <= S^2`, DC
 `|b| <= S`. SoC bounds `0 <= soc <= capacity` are unchanged.
 
+Power and energy limits can vary by interval in both storage models.
+See the [battery modeling guide](../docs/modeling.md#time-dependent-battery-capacity).
+
 No charge/discharge mode constraint is imposed: the integer mode constraint
 is dropped, not relaxed. Simultaneous operation is excluded only by the
 throughput regularization, under the Section 4 assumptions.

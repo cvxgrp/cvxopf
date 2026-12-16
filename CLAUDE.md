@@ -429,14 +429,17 @@ of all stage-cost rates by `delta`. Terminal costs are not time-scaled.
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `bus` | int | required | External (MATPOWER) bus ID |
-| `apparent_power_rating` | float | required | S_max (MVA); AC/SOCP: circle constraint; DC: real power bound |
-| `capacity` | float | required | Energy capacity Q (MWh) |
-| `initial_soc` | float | required | Initial state of charge (MWh); 0 ≤ initial_soc ≤ capacity |
+| `apparent_power_rating` | float or sequence | required | Maximum power rating, constant or one value per interval. MVA in AC/SOCP, MW in DC. |
+| `capacity` | float or sequence | required | Maximum stored energy (MWh), constant or one value per interval. |
+| `initial_soc` | float | required | Initial stored energy (MWh), between zero and the first interval’s capacity. |
 | `aging_weight` | float | 1e-2 | L1 cycling penalty weight λ (objective units/MWh); 0.0 = zero-cost storage |
 | `device_id` | str or None | None | Stable cross-build identity when supplied. Omitted IDs receive collision-safe build-local positional labels and are marked non-explicit in metadata. |
 
 `delta` (hours per time step) is **not** a field on `StorageUnitIdeal`. It is a
 global problem parameter passed to `build_opf` / `build_opf_multistep` (default 1.0).
+
+Generator coefficients, PWL offers, P/Q bounds and battery limits accept
+interval schedules in standalone OPF builds. See [modeling.md](docs/modeling.md#time-dependent-costs-and-capacity).
 
 ### `StorageUnitLossy` fields
 

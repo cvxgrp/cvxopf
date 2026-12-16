@@ -1,7 +1,7 @@
 # Time-varying generator prices
 
-**Status:** scope agreed by the owner on 2026-11-13; public implementation
-not started. This plan defines the next implementation slice.
+The standalone OPF now accepts schedules in `cost_coeffs`. Its API supersedes the proposal below.
+See the [generator modeling guide](../docs/modeling.md#time-dependent-costs-and-capacity).
 
 ## Purpose
 
