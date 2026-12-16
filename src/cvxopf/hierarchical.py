@@ -481,6 +481,22 @@ def _validate_frame(
     return copied
 
 
+def _known_storage_start(unit: StorageUnitIdeal) -> float:
+    """A controller cannot choose inventory that must already be available."""
+    start = unit.initial_soc
+    if (
+        unit.terminal_constraint == "cyclic"
+        or isinstance(start, bool)
+        or not isinstance(start, Real)
+        or not isfinite(start)
+    ):
+        raise ValueError(
+            f"Storage device {unit.device_id!r}: hierarchical control requires "
+            "a known starting energy (finite initial_soc) and a noncyclic policy"
+        )
+    return float(start)
+
+
 @dataclass(frozen=True)
 class HierarchicalInputs:
     """Validated, defensively copied physical data for one hierarchy.
@@ -557,6 +573,8 @@ class HierarchicalInputs:
         if not storage:
             raise ValueError("hierarchical control requires at least one storage unit")
         storage_ids = _device_ids(storage, family="storage", required=True)
+        for unit in storage:
+            _known_storage_start(unit)
         load_ids = _device_ids(loads, family="loads", required=True)
         if any(unit.shedding_cost_per_mwh is not None for unit in loads):
             raise ValueError(

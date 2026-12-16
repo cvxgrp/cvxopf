@@ -110,6 +110,19 @@ def _network_power(case, pairs, w, products, voltage=None):
     return nodal * base, sf * base, st * base, adm
 
 
+def _storage_start_values(data, values, prefix):
+    """Resolve a mixed fleet's start and measure violations in MWh."""
+    key = f"{prefix}_initial_soc"
+    fixed_start = data[key]
+    reported = np.asarray(values.get(key), dtype=float)
+    if reported.shape != fixed_start.shape or not np.isfinite(reported).all():
+        raise ValueError(f"missing or invalid {key}; expected {fixed_start.shape}")
+    fixed = data[f"{prefix}_terminal_constraint"] != "cyclic"
+    violation = np.maximum(-reported, reported - data[f"{prefix}_capacity"])
+    violation[fixed] = abs(reported[fixed] - fixed_start[fixed])
+    return np.where(fixed, fixed_start, reported), np.maximum(violation, 0.)
+
+
 def _device_audit(build, results, inputs, tol):
     """Numeric device checks; no CVXPY objects or modeled residual reads."""
     a, units = inputs["arrays"], inputs["units"]
@@ -125,6 +138,30 @@ def _device_audit(build, results, inputs, tol):
 
     def box(key, value, lower, upper, unit="MW", threshold=tol.power):
         check(key, np.maximum(lower - value, value - upper), unit, threshold)
+
+    def storage_boundaries(prefix, family, devices, soc):
+        """Check the two endpoints independently of the interval equations."""
+        key = f"{prefix}_initial_soc"
+        initial = a[key]
+        cyclic = a[f"{prefix}_terminal_constraint"] == "cyclic"
+        if cyclic.any():
+            ids = f"{prefix}_device_ids"
+            if not np.array_equal(results.get(ids), a[ids]):
+                raise ValueError(f"missing or misaligned {ids} for {key}")
+            initial, violation = _storage_start_values(a, results, prefix)
+            check(f"{family}_initial", violation, "MWh", tol.energy)
+
+        terminal = np.zeros(len(devices))
+        for k, unit in enumerate(devices):
+            if unit.terminal_constraint == "cyclic":
+                terminal[k] = abs(soc[-1, k] - initial[k])
+            elif unit.terminal_constraint == "equality":
+                terminal[k] = abs(soc[-1, k] - unit.terminal_soc)
+            elif unit.terminal_constraint == "shortfall":
+                terminal[k] = max(unit.terminal_soc - soc[-1, k], 0)
+        check(f"{family}_terminal", terminal, "MWh", tol.energy)
+        residuals[f"{family}_terminal"]["worst"]["interval"] = T - 1
+        return np.vstack([initial, soc[:-1]])
 
     generators = units.get("generator", ())
     pg, qg = get("Pg", len(generators)), get("Qg", len(generators))
@@ -149,16 +186,8 @@ def _device_audit(build, results, inputs, tol):
         b, bq, soc = (get(key, len(storage)) for key in ("b", "b_q", "soc"))
         check("storage_capability", np.hypot(b, bq) - a["storage_apparent_power_rating"], "MVA")
         box("storage_energy", soc, 0, a["storage_capacity"], "MWh", tol.energy)
-        previous = np.vstack([a["storage_initial_soc"], soc[:-1]])
+        previous = storage_boundaries("storage", "storage", storage, soc)
         check("storage_transition", np.abs(soc - previous + build.data["delta"] * b), "MWh", tol.energy)
-        target_violation = np.zeros((1, len(storage)))
-        for k, unit in enumerate(storage):
-            if unit.terminal_constraint == "equality":
-                target_violation[0, k] = abs(soc[-1, k] - unit.terminal_soc)
-            elif unit.terminal_constraint == "shortfall":
-                target_violation[0, k] = max(unit.terminal_soc - soc[-1, k], 0)
-        check("storage_terminal", target_violation, "MWh", tol.energy)
-        residuals["storage_terminal"]["worst"]["interval"] = T - 1
         injection += (b + 1j * bq) @ a["Cs"].T
 
     lossy = units.get("lossy_storage", ())
@@ -171,7 +200,7 @@ def _device_audit(build, results, inputs, tol):
         check("lossy_storage_discharge", -discharge)
         check("lossy_storage_capability", np.hypot(b, bq) - a["ls_apparent_power_rating"], "MVA")
         box("lossy_storage_energy", soc, 0, a["ls_capacity"], "MWh", tol.energy)
-        previous = np.vstack([a["ls_initial_soc"], soc[:-1]])
+        previous = storage_boundaries("ls", "lossy_storage", lossy, soc)
         delta = build.data["delta"]
         # Reconstruct from the frozen physical parameters, not reported losses
         # or the builder's retention/dynamics expressions.
@@ -180,14 +209,6 @@ def _device_audit(build, results, inputs, tol):
             a["ls_charge_efficiency"] * charge - discharge / a["ls_discharge_efficiency"]
         )
         check("lossy_storage_transition", abs(soc - expected), "MWh", tol.energy)
-        target_violation = np.zeros((1, len(lossy)))
-        for k, unit in enumerate(lossy):
-            if unit.terminal_constraint == "equality":
-                target_violation[0, k] = abs(soc[-1, k] - unit.terminal_soc)
-            elif unit.terminal_constraint == "shortfall":
-                target_violation[0, k] = max(unit.terminal_soc - soc[-1, k], 0)
-        check("lossy_storage_terminal", target_violation, "MWh", tol.energy)
-        residuals["lossy_storage_terminal"]["worst"]["interval"] = T - 1
         injection += (b + 1j * bq) @ a["Cls"].T
 
     nd = units.get("nondispatchable", ())
@@ -337,6 +358,11 @@ def recover_socp_voltage(build, results=None, *, tolerances=None):
     device_keys = ("Pg", "Qg", "b", "b_q", "soc", "ls_p_ch", "ls_p_dis", "ls_b_q", "ls_soc",
                    "p_nd", "q_nd", "p_hvdc_in", "p_hvdc_out", "load_shed_fraction")
     candidate = {key: np.asarray(results[key]).copy() for key in device_keys if results.get(key) is not None}
+    for prefix in ("storage", "ls"):
+        policies = inputs["arrays"].get(f"{prefix}_terminal_constraint")
+        if policies is not None and np.any(policies == "cyclic"):
+            key = f"{prefix}_initial_soc"
+            candidate[key] = np.asarray(results[key], dtype=float).copy()
     if inputs["units"].get("lossy_storage"):
         candidate["ls_b"] = (
             np.asarray(candidate["ls_p_dis"], dtype=float)
