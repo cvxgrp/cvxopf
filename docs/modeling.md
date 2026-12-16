@@ -384,10 +384,6 @@ and quadratic cost between two intervals. For piecewise-linear generation,
 pass one curve in `cost_points` or one curve per interval. Each curve can have
 its own knots. Equal values use the static model path.
 
-Run `uv run --extra notebook marimo run notebooks/time_dependent_generators.py`
-to explore hourly offers, dispatch and branch flows in the
-[24-hour Case30 notebook](../notebooks/time_dependent_generators.py).
-
 ## Multi-step example
 
 Time-varying load is passed as a DataFrame — one row per time step, one
