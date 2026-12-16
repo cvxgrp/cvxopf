@@ -54,8 +54,8 @@ Dispatch depends on the physical system and its costs:
 - load and renewable availability;
 - network limits and either physical AC losses or a documented DC loss proxy;
 - storage dynamics, cycling cost, and terminal policy (with ideal efficiency
-  in `StorageUnitIdeal`, or conversion and self-discharge losses in
-  `StorageUnitLossy`);
+  in ideal batteries, or conversion and self-discharge losses configured on
+  `Storage`);
 - load-shedding cost; and
 - the energy already stored at the start of each interval.
 
@@ -666,7 +666,7 @@ depleting storage on day 1.
 import numpy as np
 import pandas as pd
 from cvxopf.testcases import case9
-from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+from cvxopf import Storage, build_opf_multistep
 from cvxopf.results import extract_results
 
 ppc     = case9()
@@ -678,7 +678,7 @@ scales = [0.8, 1.0, 1.2]
 df_P   = pd.DataFrame(np.outer(scales, Pd_base))
 df_Q   = pd.DataFrame(np.outer(scales, Qd_base))
 
-unit = StorageUnitIdeal(
+unit = Storage(
     bus=5,
     apparent_power_rating=50.0,  # MVA
     capacity=100.0,              # MWh
@@ -731,14 +731,22 @@ For its input, SoC, and charge/discharge figure, run with `uv run --extra notebo
 and add `--plot` (interactive) or `--save-plot battery.png` (headless export).
 Plotting reuses the printed results without additional solves.
 
-Use `StorageUnitLossy` with the separate `lossy_storage=` argument on
-`build_opf` or `build_opf_multistep`. It can coexist with ideal batteries
-passed through `storage=`. Both use the same power/energy units and terminal
-policy fields described above. Lossy batteries additionally require:
+Pass all batteries through `storage=`. Each `Storage` accepts three independent
+keyword arguments. The charge and discharge efficiencies default to 1 and
+must be in (0, 1]. The monthly self-discharge fraction defaults to 0 and must
+be in [0, 1), using a 730-hour month. Any physical loss selects the split
+charge/discharge model, which requires a positive `aging_weight` (default 0.01).
 
-- `charge_efficiency` and `discharge_efficiency`, each in (0, 1];
-- `self_discharge_per_month` in [0, 1), with a fixed 730-hour month; and
-- a strictly positive `aging_weight`, defaulting to 0.01 cost units/MWh.
+```python
+ideal = Storage(bus=5, apparent_power_rating=10, capacity=40, initial_soc=20)
+lossy = Storage(bus=7, apparent_power_rating=10, capacity=40, initial_soc=20,
+                charge_efficiency=0.95)
+build = build_opf_multistep(ppc, df_P, df_Q, T=T, storage=[ideal, lossy])
+```
+
+Every battery uses the same result fields. After `build.solve()`,
+`extract_results(build)["soc"][:, 1]` gives the second battery’s post-step
+energy in MWh. The columns of each storage array follow the input list.
 
 For interval duration `delta`, the retained fraction of initial interval
 energy is `r = (1 - self_discharge_per_month)**(delta/730)`. Nonnegative
@@ -755,16 +763,15 @@ charge/discharge mode constraint. Cycling cost is
 `delta * aging_weight * sum(p_ch + p_dis)` over the horizon. Conversion and
 self-discharge losses are reported separately in MWh per interval.
 
-Results use distinct names: `ls_p_ch`, `ls_p_dis`, `ls_b` (net injection),
-`ls_b_q` (AC/SOCP), `ls_soc`, `ls_cost`, `ls_conversion_loss`,
-`ls_self_discharge` and `ls_split`, plus device IDs and configured terminal
-fields. Array layouts follow the same single-step/time-first conventions as
-ideal storage. SOCP auditing and voltage recovery independently check lossy
-injections, split-power nonnegativity, net inverter capability, energy bounds,
-energy recurrence and hard terminal constraints. Soft terminal targets are
-costs, not feasibility constraints.
+Read net real injection from `b`, reactive injection from `b_q` (AC/SOCP),
+and nonnegative charge and discharge from `p_ch` and `p_dis`.
+`storage_cost` integrates cycling across the fleet. The fields
+`storage_conversion_loss` and `storage_self_discharge` give per-interval MWh.
+Ideal batteries report zero losses and use the signed dispatch to report each
+direction. Single-step arrays have shape `(ns,)` and multistep arrays have
+shape `(T, ns)`.
 
-`ls_split = min(p_ch, p_dis)` measures simultaneous charging and discharging.
+`storage_split = min(p_ch, p_dis)` measures simultaneous operation in MW.
 If any value exceeds 0.001 MW, `extract_results` raises
 `SimultaneousOperationError`; the unchanged full result dictionary is
 available as `exc.results`. Positive throughput cost discourages simultaneous
@@ -776,8 +783,9 @@ second solve.
 
 ### Numerical preparation for lossy batteries
 
-Use the same [build-time preparation options](#opt-in-numerical-preparation-and-ac-objective-assembly)
-with `lossy_storage=`, and solve through `build.solve()`.
+Pass batteries through `storage=`, select the
+[build-time preparation options](#opt-in-numerical-preparation-and-ac-objective-assembly),
+and solve through `build.solve()`.
 `NumericalPreparation()` remains disabled by default.
 
 | Option | AC | SOCP | Lossy DC / single-node DC |

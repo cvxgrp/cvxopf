@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import StorageUnitIdeal, build_opf, build_opf_multistep
+from cvxopf import Storage, build_opf, build_opf_multistep
 from cvxopf.results import extract_results
 from cvxopf.testcases import case9
 
@@ -16,7 +16,7 @@ from cvxopf.testcases import case9
 FORMULATIONS = ("ac", "lossy_dc", "singlenode_dc")
 
 
-def _storage(**kwargs) -> StorageUnitIdeal:
+def _storage(**kwargs) -> Storage:
     values = {
         "bus": 5,
         "apparent_power_rating": 25.0,
@@ -25,7 +25,7 @@ def _storage(**kwargs) -> StorageUnitIdeal:
         "aging_weight": 0.01,
     }
     values.update(kwargs)
-    return StorageUnitIdeal(**values)
+    return Storage(**values)
 
 
 def _load_frames(T: int) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -38,7 +38,7 @@ def _load_frames(T: int) -> tuple[pd.DataFrame, pd.DataFrame]:
 def _multistep_build(
     formulation: str,
     T: int,
-    storage: StorageUnitIdeal,
+    storage: Storage,
     *,
     delta: float = 0.5,
 ):

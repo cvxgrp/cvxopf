@@ -6,8 +6,8 @@ import cvxpy as cp
 import numpy as np
 import pandas as pd
 
-from cvxopf import OPFBuild, OPFOptions, StorageUnitLossy, build_opf_multistep
-from cvxopf.storage_lossy import throughput_cost_rate, vectorized_coupling_constraints
+from cvxopf import OPFBuild, OPFOptions, Storage, build_opf_multistep
+from cvxopf.storage import cycling_cost_rate, vectorized_coupling_constraints
 
 from .adapter import _rows, add_network_limits, matpower_case
 
@@ -205,7 +205,7 @@ def _build(
             # field is inert: the generator P/Q boxes and injections already
             # represent each device in the AC model.
             units = [
-                StorageUnitLossy(
+                Storage(
                     bus=gens[i]["gen_bus"],
                     device_id=str(gens[i]["index"]),
                     apparent_power_rating=case["gen"][i, 8],
@@ -223,7 +223,7 @@ def _build(
             p_dis = base * discharge
             p_ch = base * (discharge - p)
             coupling = vectorized_coupling_constraints(
-                units, p_ch, p_dis, energy, delta=1.0
+                units, base * p, energy, delta=1.0, p_ch=p_ch, p_dis=p_dis
             )
             if cyclic:
                 # Without terminal targets the helper returns a fixed initial
@@ -249,7 +249,9 @@ def _build(
         )
         if lossy:
             # Integrate the hourly rates over one-hour intervals.
-            cost = cp.sum(throughput_cost_rate(units, p_ch, p_dis))
+            weights = np.asarray([u.aging_weight for u in units])
+            cost = cp.sum(cycling_cost_rate({"p_ch": weights, "p_dis": weights},
+                                            {"p_ch": p_ch, "p_dis": p_dis}))
             expressions["battery_throughput_cost"] = cost
         elif throughput:
             # 2 max(Pg, 0) - Pg = |Pg|. One-hour intervals turn MW into MWh.

@@ -31,7 +31,7 @@ from cvxopf import (
     OPFBuild,
     NumericalPreparation,
     TemporalAssembly,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
     extract_results,
 )
@@ -273,7 +273,12 @@ def _fingerprint_value(value: object) -> object:
             "sha256": sha256(array.tobytes(order="C")).hexdigest(),
         }
     if is_dataclass(value) and not isinstance(value, type):
-        return _fingerprint_value(asdict(value))
+        fields = asdict(value)
+        if isinstance(value, Storage) and not value.has_losses:
+            # Preserve historical ideal-storage fingerprints with neutral defaults.
+            for name in ("charge_efficiency", "discharge_efficiency", "self_discharge_per_month"):
+                del fields[name]
+        return _fingerprint_value(fields)
     if isinstance(value, Mapping):
         return {
             str(key): _fingerprint_value(item)
@@ -383,7 +388,7 @@ def build_window(
     formulation: str,
     start: int,
     stop: int,
-    storage: Sequence[StorageUnitIdeal],
+    storage: Sequence[Storage],
     *,
     temporal_assembly: TemporalAssembly = "stepwise",
 ) -> OPFBuild:
@@ -417,7 +422,7 @@ def build_window(
         )
 
 
-def _storage_ids(storage: Sequence[StorageUnitIdeal]) -> tuple[str, ...]:
+def _storage_ids(storage: Sequence[Storage]) -> tuple[str, ...]:
     ids = tuple(unit.device_id for unit in storage)
     if any(device_id is None for device_id in ids):
         raise ValueError("streaming storage requires explicit device IDs")
@@ -887,7 +892,7 @@ def _inner_storage(
     inputs: HierarchicalInputs,
     initial: Mapping[str, float],
     target: Mapping[str, float] | None,
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     ids = _storage_ids(inputs.storage)
     if set(initial) != set(ids) or (target is not None and set(target) != set(ids)):
         raise ValueError("inner storage state identities do not match the fleet")

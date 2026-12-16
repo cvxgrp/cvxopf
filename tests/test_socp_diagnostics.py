@@ -9,8 +9,8 @@ import pytest
 
 from cvxopf import (
     build_opf, build_opf_multistep, extract_results, OPFOptions, SOCPAuditTolerances,
-    audit_socp_relaxation, recover_socp_voltage, StorageUnitIdeal,
-    NondispatchableUnit, HVDCLink, Load, StorageUnitLossy, NumericalPreparation,
+    audit_socp_relaxation, recover_socp_voltage, Storage,
+    NondispatchableUnit, HVDCLink, Load, NumericalPreparation,
 )
 from cvxopf.network import make_ybus_matpower, reindex_case_to_consecutive
 from cvxopf.testcases import case9
@@ -128,7 +128,7 @@ def test_cone_feasibility_is_not_positive_slack_and_status_is_separate():
 
 def test_all_device_residuals_are_independent_numeric_checks():
     build = build_opf(triangle(), formulation="socp", delta=0.5,
-        storage=[StorageUnitIdeal(bus=1, apparent_power_rating=10, capacity=20, initial_soc=12,
+        storage=[Storage(bus=1, apparent_power_rating=10, capacity=20, initial_soc=12,
                                  terminal_soc=12, terminal_constraint="equality")],
         nondispatchable=[NondispatchableUnit(bus=2, p_available=4, apparent_power_rating=5)],
         hvdc=[HVDCLink(from_bus=1, to_bus=3, p_min_mw=-5, p_max_mw=0, loss_percent=3)],
@@ -216,8 +216,8 @@ def lossy_point(assembly, prepared=False):
     discharge = np.array([[0., 2.], [2., 0.], [0., 1.]])[:count]
     reactive = np.array([[0.3, -0.2], [-0.4, 0.5], [0.2, 0.1]])[:count]
     units = [
-        StorageUnitLossy(1, 10, 20, 12, 0.8, 0.9, 0.1, device_id="a"),
-        StorageUnitLossy(3, 9, 30, 10, 0.95, 0.85, 0.02, device_id="b"),
+        Storage(1, 10, 20, 12, charge_efficiency=0.8, discharge_efficiency=0.9, self_discharge_per_month=0.1, device_id="a"),
+        Storage(3, 9, 30, 10, charge_efficiency=0.95, discharge_efficiency=0.85, self_discharge_per_month=0.02, device_id="b"),
     ]
     soc = []
     previous = np.array([12., 10.])
@@ -242,11 +242,11 @@ def lossy_point(assembly, prepared=False):
     ))
     if assembly == "single":
         build = build_opf(triangle(), formulation="socp", delta=delta,
-                          loads=loads, lossy_storage=units, options=options)
+                          loads=loads, storage=units, options=options)
     else:
         build = build_opf_multistep(
             triangle(), formulation="socp", delta=delta, T=count,
-            loads=loads, lossy_storage=units, temporal_assembly=assembly, options=options,
+            loads=loads, storage=units, temporal_assembly=assembly, options=options,
             df_load_p=pd.DataFrame(discharge - charge, columns=["a", "b"]),
             df_load_q=pd.DataFrame(reactive, columns=["a", "b"]),
         )
@@ -254,8 +254,8 @@ def lossy_point(assembly, prepared=False):
     if assembly != "single":
         for key in ("w", "W_re", "W_im", "Pg", "Qg"):
             result[key] = np.tile(result[key], (count, 1))
-    for key, value in dict(ls_p_ch=charge, ls_p_dis=discharge, ls_b_q=reactive,
-                           ls_soc=soc, ls_b=discharge-charge).items():
+    for key, value in dict(p_ch=charge, p_dis=discharge, b_q=reactive,
+                           soc=soc, b=discharge-charge).items():
         result[key] = value[0] if assembly == "single" else value
     return build, result
 
@@ -274,13 +274,13 @@ def test_lossy_storage_audit_and_recovery_preserve_primal(assembly, monkeypatch,
     for constraint in build.prob.constraints:
         monkeypatch.setattr(constraint, "violation", forbidden)
     # Published derived diagnostics are not inputs to independent physics.
-    result["ls_self_discharge"] = result["ls_conversion_loss"] = np.array([999.])
+    result["storage_self_discharge"] = result["storage_conversion_loss"] = np.array([999.])
     audit = audit_socp_relaxation(build, result)
     assert audit["available"] and audit["complete"] and audit["feasible"]
-    assert audit["residuals"]["lossy_storage_transition"]["maximum"] < 1e-12
+    assert audit["residuals"]["storage_transition"]["maximum"] < 1e-12
     recovery = recover_socp_voltage(build, result)
     assert recovery["exact_product_recovery"] and recovery["ac_feasible"]
-    for key in ("ls_p_ch", "ls_p_dis", "ls_soc", "ls_b_q", "ls_b"):
+    for key in ("p_ch", "p_dis", "soc", "b_q", "b"):
         np.testing.assert_array_equal(recovery["candidate"][key], original[key])
         np.testing.assert_array_equal(result[key], original[key])
         assert not np.shares_memory(recovery["candidate"][key], result[key])
@@ -289,26 +289,26 @@ def test_lossy_storage_audit_and_recovery_preserve_primal(assembly, monkeypatch,
 @pytest.mark.parametrize("assembly", ["single", "stepwise", "vectorized"])
 def test_recovered_lossy_net_power_ignores_conflicting_derived_input(assembly):
     build, result = lossy_point(assembly)
-    expected = result["ls_p_dis"] - result["ls_p_ch"]
+    expected = result["p_dis"] - result["p_ch"]
     conflicting = np.full_like(expected, 100.0)
-    result["ls_b"] = conflicting.copy()
+    result["b"] = conflicting.copy()
 
     recovery = recover_socp_voltage(build, result)
 
     assert recovery["ac_feasible"]
-    np.testing.assert_array_equal(recovery["candidate"]["ls_b"], expected)
-    np.testing.assert_array_equal(result["ls_b"], conflicting)
+    np.testing.assert_array_equal(recovery["candidate"]["b"], expected)
+    np.testing.assert_array_equal(result["b"], conflicting)
 
 
 @pytest.mark.parametrize("assembly", ["single", "stepwise", "vectorized"])
 @pytest.mark.parametrize("key,unit,value,residual", [
-    ("ls_p_ch", 0, -1., "lossy_storage_charge"),
-    ("ls_p_dis", 1, -1., "lossy_storage_discharge"),
-    ("ls_b_q", 0, 11., "lossy_storage_capability"),
-    ("ls_soc", 1, 31., "lossy_storage_energy"),
-    ("ls_soc", 0, 11., "lossy_storage_transition"),
-    ("ls_soc", 0, 11., "lossy_storage_terminal"),
-    ("ls_soc", 1, 1., "lossy_storage_terminal"),
+    ("p_ch", 0, -1., "storage_charge"),
+    ("p_dis", 1, -1., "storage_discharge"),
+    ("b_q", 0, 11., "storage_capability"),
+    ("soc", 1, 31., "storage_energy"),
+    ("soc", 0, 11., "storage_transition"),
+    ("soc", 0, 11., "storage_terminal"),
+    ("soc", 1, 1., "storage_terminal"),
 ])
 def test_lossy_storage_violations_reject_relaxation_and_recovered_ac(
     assembly, key, unit, value, residual,
@@ -325,7 +325,7 @@ def test_lossy_storage_violations_reject_relaxation_and_recovered_ac(
     assert not recovery["ac_audit"]["residuals"][residual]["passed"]
 
 
-@pytest.mark.parametrize("key", ["ls_p_ch", "ls_p_dis", "ls_soc", "ls_b_q"])
+@pytest.mark.parametrize("key", ["p_ch", "p_dis", "soc", "b_q"])
 @pytest.mark.parametrize("invalid", [None, np.array([1.]), np.array([np.nan, 0.])])
 def test_lossy_storage_missing_or_invalid_primal_is_unavailable(key, invalid):
     build, result = lossy_point("single")

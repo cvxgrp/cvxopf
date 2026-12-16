@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from scipy import sparse
 
-from cvxopf import NumericalPreparation, OPFOptions, build_opf, build_opf_multistep, gen_from_matpower, NondispatchableUnit, StorageUnitIdeal, StorageUnitLossy, Load, extract_results, audit_socp_relaxation
+from cvxopf import NumericalPreparation, OPFOptions, build_opf, build_opf_multistep, gen_from_matpower, NondispatchableUnit, Storage, Load, extract_results, audit_socp_relaxation
 from cvxopf.testcases import case9
 from cvxopf._numerical_preparation import FixedCoordinateMap
 from cvxopf._convex_preparation import substitute, joint_scales, scaled_data, restore
@@ -86,7 +86,7 @@ def test_joint_scaling_soc_blocks_and_zero_maxima():
 
 
 def _lossy_units():
-    return [StorageUnitLossy(bus=5+k, apparent_power_rating=10.+5*k,
+    return [Storage(bus=5+k, apparent_power_rating=10.+5*k,
                             capacity=40.+10*k, initial_soc=20.+10*k,
                             charge_efficiency=.95-.1*k, discharge_efficiency=.9+.02*k,
                             self_discharge_per_month=.01) for k in range(2)]
@@ -100,9 +100,9 @@ def build(formulation, assembly="single", policy=None, with_storage=False, with_
                   nondispatchable=[NondispatchableUnit(bus=5, p_available=0., apparent_power_rating=10., device_id="zero")],
                   options=OPFOptions(numerical_preparation=policy or NumericalPreparation(exact_fixed_boxes=True)))
     if with_storage:
-        kwargs["storage"] = [StorageUnitIdeal(bus=5, apparent_power_rating=10., capacity=40., initial_soc=20.)]
+        kwargs["storage"] = [Storage(bus=5, apparent_power_rating=10., capacity=40., initial_soc=20.)]
     if with_lossy:
-        kwargs["lossy_storage"] = _lossy_units()
+        kwargs["storage"] = [*kwargs.get("storage", ()), *_lossy_units()]
     if assembly == "single":
         return build_opf(case, **kwargs)
     return build_opf_multistep(case, T=T, df_P=pd.DataFrame(np.tile(case["bus"][:, 2], (T, 1))),
@@ -129,7 +129,7 @@ def test_convex_bridge_matches_baseline(formulation, assembly, with_lossy, T):
     assert prepared.variables["Pg"].id if assembly != "stepwise" else prepared.variables["Pg"][0].id
     if with_lossy:
         results = extract_results(prepared)
-        assert np.isfinite(results["ls_cost"]) and results["ls_split"].max() <= 1e-3
+        assert np.isfinite(results["storage_cost"]) and results["storage_split"].max() <= 1e-3
         if formulation == "socp":
             audit = audit_socp_relaxation(prepared, results)
             assert audit["complete"] and audit["feasible"], audit["residuals"]
@@ -191,14 +191,14 @@ def test_ac_bridge_verified_start_and_physical_restoration(assembly, with_lossy,
     pg.save_value(np.zeros(pg.shape))
     assigned = {}
     if with_lossy:
-        for name, seed in (("ls_p_ch", 1.), ("ls_p_dis", 2.), ("ls_b_q", 3.), ("ls_soc", 4.)):
+        for name, seed in (("p_ch", 1.), ("p_dis", 2.), ("b_q", 3.), ("soc", 4.)):
             variables = b.variables[name] if assembly == "stepwise" else [b.variables[name]]
             for variable in variables:
                 value = np.arange(variable.size, dtype=float).reshape(variable.shape, order="F") + seed
                 variable.value = value
-                if name == "ls_soc" and assembly == "vectorized":
+                if name == "soc" and assembly == "vectorized":
                     value = value.copy()
-                    value[:, 0] = [20., 30.]
+                    value[:, 0] = b.data["storage_initial_soc"]
                 assigned[variable.id] = value.ravel(order="F")
     b.solve(max_iter=100)
     assert b.prob.status in ("optimal", "optimal_inaccurate")
@@ -220,7 +220,7 @@ def test_ac_bridge_verified_start_and_physical_restoration(assembly, with_lossy,
         np.testing.assert_array_equal(e.assigned_x0[start:start+expected.size], expected)
     if with_lossy:
         results = extract_results(b)
-        assert np.isfinite(results["ls_cost"]) and results["ls_split"].max() <= 1e-3
+        assert np.isfinite(results["storage_cost"]) and results["storage_split"].max() <= 1e-3
     assert all(v.value is None for c in b.prob.constraints for v in c.dual_variables)
 
 
@@ -245,14 +245,14 @@ def test_convex_failure_never_publishes_scaled_vectors(monkeypatch, status, with
     assert b.preparation_evidence.native["status"] == status
     assert not b.preparation_evidence.checks["restoration_available"]
     if with_lossy:
-        assert extract_results(b)["ls_p_ch"] is None
+        assert extract_results(b)["p_ch"] is None
 
 
 @pytest.mark.parametrize("with_lossy", [False, True])
 def test_changed_parameter_recanonicalized_and_exception_cleanup(monkeypatch, with_lossy):
     from cvxpy.reductions.solvers.conic_solvers.clarabel_conif import CLARABEL
     b = build_opf(case9(), formulation="singlenode_dc", loads=[Load(bus=5, p_load_mw=100., device_id="demand")],
-                  lossy_storage=_lossy_units() if with_lossy else None,
+                  storage=_lossy_units() if with_lossy else None,
                   options=OPFOptions(numerical_preparation=NumericalPreparation(canonical_scaling="joint5")))
     b.solve()
     previous = b.preparation_evidence
@@ -288,7 +288,7 @@ def test_changed_parameter_recanonicalized_and_exception_cleanup(monkeypatch, wi
 @pytest.mark.parametrize("with_lossy", [False, True])
 def test_no_fixed_coordinate_policies_are_identity_maps(formulation, policy, with_lossy):
     b = build_opf(case9(), formulation=formulation, options=OPFOptions(numerical_preparation=policy),
-                  lossy_storage=_lossy_units() if with_lossy else None)
+                  storage=_lossy_units() if with_lossy else None)
     b.solve()
     assert b.prob.status == "optimal"
     assert b.preparation_evidence.coordinates.fixed.size == 0
@@ -346,7 +346,7 @@ def test_lossy_ac_failed_second_solve_clears_physical_results(monkeypatch, failu
     from cvxpy.reductions.solvers.nlp_solvers.ipopt_nlpif import IPOPT
     b = build("ac", "vectorized", with_storage=True, with_lossy=True)
     b.solve()
-    assert extract_results(b)["ls_p_ch"] is not None
+    assert extract_results(b)["p_ch"] is not None
 
     def failed(self, data, *args, **kwargs):
         if failure == "exception":
@@ -364,9 +364,9 @@ def test_lossy_ac_failed_second_solve_clears_physical_results(monkeypatch, failu
     assert b.prob.value is None
     assert all(v.value is None for v in b.prob.variables())
     result = extract_results(b)
-    for key in ("ls_p_ch", "ls_p_dis", "ls_b_q", "ls_soc", "ls_b", "ls_split"):
+    for key in ("p_ch", "p_dis", "b_q", "soc", "b", "storage_split"):
         assert result[key] is None
-    assert np.isnan(result["ls_cost"])
+    assert np.isnan(result["storage_cost"])
 
 
 @pytest.mark.parametrize("formulation", ["ac", "socp"])
@@ -376,7 +376,7 @@ def test_lossy_user_coupling_survives_exact_box_reduction(formulation):
         canonical_scaling="none" if formulation == "ac" else "joint5",
     ), with_storage=True, with_lossy=True)
     # This is not a defining Pg/ND box and must remain alongside lossy dynamics.
-    coupling = b.variables["ls_p_ch"][0, 0] == b.variables["ls_p_ch"][1, 0] + 1.
+    coupling = b.variables["p_ch"][0, 0] == b.variables["p_ch"][1, 0] + 1.
     b.prob = cp.Problem(b.prob.objective, [*b.prob.constraints, coupling])
     b.solve()
     assert b.prob.status == "optimal"

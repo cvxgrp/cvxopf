@@ -33,8 +33,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf import (
-    NondispatchableUnit, SimultaneousOperationError, StorageUnitIdeal,
-    StorageUnitLossy, build_opf_multistep, extract_results,
+    NondispatchableUnit, SimultaneousOperationError, Storage, build_opf_multistep, extract_results,
 )
 from cvxopf.testcases import case9
 
@@ -104,16 +103,16 @@ def main(*, plot=False, save_plot=None):
                   initial_soc=400, terminal_soc=400,
                   terminal_constraint="equality", aging_weight=0.01,
                   device_id="battery")
-    fleets = {
-        "Ideal": dict(storage=[StorageUnitIdeal(**common)]),
-        "Li-ion-like": dict(lossy_storage=[StorageUnitLossy(
+    batteries = {
+        "Ideal": Storage(**common),
+        "Li-ion-like": Storage(
             **common, charge_efficiency=0.95, discharge_efficiency=0.95,
             self_discharge_per_month=0.02,
-        )]),
-        "Inefficient": dict(lossy_storage=[StorageUnitLossy(
+        ),
+        "Inefficient": Storage(
             **common, charge_efficiency=0.5, discharge_efficiency=0.5,
             self_discharge_per_month=0.95,
-        )]),
+        ),
     }
     print("96-hour single-node dispatch; synthetic solar/cloudy-day sequence")
     print("100 MW / 800 MWh battery; initial and final energy: 400 MWh")
@@ -121,12 +120,12 @@ def main(*, plot=False, save_plot=None):
     print("Monthly self-discharge: 0%, 2%, 95% (last is a stress case)")
     summaries = []
     trajectories = {}
-    for name, fleet in fleets.items():
+    for name, battery in batteries.items():
         trajectories[name] = None
         build = build_opf_multistep(
             case, load, T=T, delta=delta, formulation="singlenode_dc",
             nondispatchable=[renewable], df_nd=pd.DataFrame({"solar": solar}),
-            **fleet,
+            storage=[battery],
         )
         build.solve()
         print(f"\n{name}: {build.prob.status}")
@@ -140,16 +139,10 @@ def main(*, plot=False, save_plot=None):
             print(f"WARNING: {error}")
             result = error.results
             split_failed = True
-        if "lossy_storage" in fleet:
-            charge, discharge, soc = (result[k][:, 0] for k in
-                                      ("ls_p_ch", "ls_p_dis", "ls_soc"))
-            conversion = result["ls_conversion_loss"][:, 0]
-            leakage = result["ls_self_discharge"][:, 0]
-            split = result["ls_split"].max()
-        else:
-            power, soc = result["b"][:, 0], result["soc"][:, 0]
-            charge, discharge = np.maximum(-power, 0), np.maximum(power, 0)
-            conversion, leakage, split = np.zeros(T), np.zeros(T), 0.0
+        charge, discharge, soc = (result[k][:, 0] for k in ("p_ch", "p_dis", "soc"))
+        conversion = result["storage_conversion_loss"][:, 0]
+        leakage = result["storage_self_discharge"][:, 0]
+        split = result["storage_split"].max()
         trajectories[name] = (charge, discharge, soc, split_failed, result["status"])
         balance = (soc[-1] - common["initial_soc"]
                    - delta * (charge.sum() - discharge.sum())

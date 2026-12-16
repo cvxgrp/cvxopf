@@ -12,7 +12,7 @@ from cvxopf._numerical_preparation import OperatingSetContribution
 import numpy as np
 import pytest
 
-from cvxopf import DispatchableGenerator, HVDCLink, StorageUnitIdeal
+from cvxopf import DispatchableGenerator, HVDCLink, Storage
 from cvxopf import ac_problem, dc_problem, singlenode_dc_problem
 from cvxopf._component_adapter import (
     ACNetworkState,
@@ -1166,7 +1166,7 @@ def test_shared_assembly_composes_active_components_across_horizon():
         q_min_mvar=-50.0,
         q_max_mvar=50.0,
     )
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=2,
         apparent_power_rating=20.0,
         capacity=40.0,
@@ -1230,7 +1230,7 @@ def test_shared_assembly_composes_active_components_across_horizon():
 
 def test_common_registry_has_one_order_for_every_formulation():
     generator = DispatchableGenerator(bus=1, p_max_mw=100.0)
-    storage = StorageUnitIdeal(2, 20.0, 40.0, 20.0)
+    storage = Storage(2, 20.0, 40.0, 20.0)
     link = HVDCLink(1, 2, -10.0, 10.0)
     for formulation in ("ac", "lossy_dc", "singlenode_dc"):
         requests = component_requests(
@@ -1243,7 +1243,6 @@ def test_common_registry_has_one_order_for_every_formulation():
             "generator",
             "load",
             "storage",
-            "lossy_storage",
             "nondispatchable",
             "hvdc",
         )

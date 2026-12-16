@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import (NumericalPreparation, OPFOptions, OPFBuild, StorageUnitIdeal,
+from cvxopf import (NumericalPreparation, OPFOptions, OPFBuild, Storage,
                     CostAccuracyWarning, build_opf, build_opf_multistep,
                     extract_results, gen_from_matpower)
 from cvxopf._cost_coordinates import CostCoordinateLeaf, CostCoordinateTerm, transform_cost_coordinates
@@ -211,12 +211,12 @@ def make_build(assembly, components="both", zero=False, pwl=False, lossy=False, 
     case = case9_pwl() if pwl else case9()
     kwargs = dict(options=OPFOptions(numerical_preparation=POLICY), delta=.5)
     if lossy:
-        kwargs["lossy_storage"] = [replace(unit, aging_weight=(.01+.02*k if lossy_price is None else lossy_price),
+        kwargs["storage"] = [replace(unit, aging_weight=(.01+.02*k if lossy_price is None else lossy_price),
             terminal_soc=unit.initial_soc, terminal_cost="quadratic", terminal_weight=.1)
             for k, unit in enumerate(_lossy_units())]
     if components in ("cycling", "both"):
-        kwargs["storage"] = [StorageUnitIdeal(5, 10., 40., 20., aging_weight=0. if zero else .01,
-                              terminal_soc=20., terminal_cost="quadratic", terminal_weight=.1)]
+        kwargs["storage"] = [Storage(5, 10., 40., 20., aging_weight=0. if zero else .01,
+                              terminal_soc=20., terminal_cost="quadratic", terminal_weight=.1), *kwargs.get("storage", ())]
     if components in ("shedding", "both"):
         kwargs["loads"] = [replace(load, shedding_cost_per_mwh=5000.)
                            for load in loads_from_matpower(case["bus"])]
@@ -251,16 +251,21 @@ def test_solve_restores_physical_units_and_cost_accounting(assembly, components,
     assert accounting["physical_objective"] == pytest.approx(build.prob.value)
     assert not accounting["accounting_warning"]
     if lossy:
-        assert accounting["linear_throughput_physical_cost"] == pytest.approx(result["ls_cost"])
+        indices = build.data["storage_loss_indices"]
+        throughput = (result["p_dis"] + result["p_ch"])[..., indices]
+        cost = .5 * np.sum(throughput * build.data["storage_aging_weight"][indices])
+        assert accounting["linear_throughput_physical_cost"] == pytest.approx(cost)
+        signed_cost = .5 * .01 * np.abs(result["b"][..., 0]).sum() if components != "shedding" else 0.
+        assert result["storage_cost"] == pytest.approx(cost + signed_cost)
         assert accounting["linear_throughput_epigraph_excess"] == 0.
-        np.testing.assert_allclose(result["ls_b"], result["ls_p_dis"]-result["ls_p_ch"])
-        assert result["ls_split"].max() <= 1e-3
+        np.testing.assert_allclose(result["b"], result["p_dis"]-result["p_ch"])
+        assert result["storage_split"].max() <= 1e-3
     if components != "cycling":
         assert float(result["energy_not_served"]) > (0. if lossy else 40.)
     if components != "shedding":
-        assert np.max(np.abs(result["b"])) <= 10. + 1e-5
-        assert np.allclose(np.diff(result["soc"], axis=0).reshape(-1),
-                           -.5 * np.asarray(result["b"])[1:].reshape(-1)) if assembly != "single" else True
+        assert np.max(np.abs(result["b"][..., 0])) <= 10. + 1e-5
+        assert np.allclose(np.diff(result["soc"][:, 0]),
+                           -.5 * result["b"][1:, 0]) if assembly != "single" else True
     assert max(float(np.max(constraint.violation(), initial=0.))
                for constraint in build.prob.constraints) < 2e-5
     with pytest.raises(TypeError):
@@ -278,8 +283,8 @@ def test_zero_aging_weight_has_no_cycling_auxiliary(assembly):
 @pytest.mark.parametrize("assembly", ["single", "stepwise", "vectorized"])
 def test_mixed_zero_aging_weights_restore_all_coordinates(assembly):
     case = case9()
-    storage = [StorageUnitIdeal(5, 10., 40., 20., aging_weight=.01),
-               StorageUnitIdeal(6, 10., 40., 20., aging_weight=0.)]
+    storage = [Storage(5, 10., 40., 20., aging_weight=.01),
+               Storage(6, 10., 40., 20., aging_weight=0.)]
     kwargs = dict(storage=storage, options=OPFOptions(numerical_preparation=POLICY), delta=.5)
     if assembly == "single":
         build = build_opf(case, **kwargs)
@@ -309,9 +314,9 @@ def test_cost_only_policy_composes_with_exact_fixed_boxes(lossy, T):
     from tests.test_preparation_bridges import build as fixed_build
     for policy in (NumericalPreparation(cost_coordinates=True), POLICY):
         build = fixed_build("ac", "vectorized", policy, with_storage=True, with_lossy=lossy, T=T)
-        build.variables["b"].save_value(np.full((1, T), .1))
+        build.variables["b"].save_value(np.full(build.variables["b"].shape, .1))
         if lossy:
-            for name, value in (("ls_p_ch", 1.), ("ls_p_dis", 2.), ("ls_b_q", 3.), ("ls_soc", 4.)):
+            for name, value in (("p_ch", 1.), ("p_dis", 2.), ("b_q", 3.), ("soc", 4.)):
                 variable = build.variables[name]
                 variable.value = np.arange(variable.size).reshape(variable.shape, order="F") + value
         build.solve(max_iter=100)
@@ -321,17 +326,17 @@ def test_cost_only_policy_composes_with_exact_fixed_boxes(lossy, T):
         if lossy:
             linear = [m for m in maps if m["kind"] == "linear_cycling"]
             assert [m["physical_variable_id"] for m in linear] == [
-                build.variables[name].id for name in ("ls_p_ch", "ls_p_dis")
+                build.variables[name].id for name in ("p_ch", "p_dis")
             ]
-            for m, name, value in zip(linear, ("ls_p_ch", "ls_p_dis"), (1., 2.), strict=True):
+            for m, name, value in zip(linear, ("p_ch", "p_dis"), (1., 2.), strict=True):
                 np.testing.assert_array_equal(m["physical_start"],
                     np.arange(2*T).reshape((2, T), order="F") + value)
             layout = {item[0]: item[2:] for item in build.preparation_evidence.start_layout}
-            start, stop = layout[build.variables["ls_soc"].id]
-            initial = build.preparation_evidence.assigned_x0[start:stop].reshape((2, T+1), order="F")
-            np.testing.assert_array_equal(initial[:, 0], [20., 30.])
+            start, stop = layout[build.variables["soc"].id]
+            initial = build.preparation_evidence.assigned_x0[start:stop].reshape((3, T+1), order="F")
+            np.testing.assert_array_equal(initial[:, 0], build.data["storage_initial_soc"])
             np.testing.assert_array_equal(initial[:, 1:],
-                (np.arange(2*(T+1)).reshape((2, T+1), order="F") + 4.)[:, 1:])
+                (np.arange(3*(T+1)).reshape((3, T+1), order="F") + 4.)[:, 1:])
         for mapping in maps:
             layout = {item[0]: (item[2], item[3]) for item in build.preparation_evidence.start_layout}
             start, stop = layout[mapping["solver_variable_id"]]
@@ -390,8 +395,8 @@ def test_failed_resolve_clears_original_physical_variables(monkeypatch, lossy, f
     assert build.prob.value is None
     if lossy:
         result = extract_results(build)
-        assert all(result[key] is None for key in ("ls_p_ch", "ls_p_dis", "ls_b", "ls_b_q", "ls_soc"))
-        assert np.isnan(result["ls_cost"])
+        assert all(result[key] is None for key in ("p_ch", "p_dis", "b", "b_q", "soc"))
+        assert np.isnan(result["storage_cost"])
 
 
 @pytest.mark.parametrize("warning_as_error", [False, True])
@@ -407,8 +412,8 @@ def test_large_cycling_slack_warns_without_discarding_solution(monkeypatch, warn
         build = make_build(assembly, "cycling", lossy=True, lossy_price=lossy_price)
         build = replace(build, _numerical_preparation=replace(build.numerical_preparation,
                                                             objective_assembly=objective_assembly))
-        fixed = [build.variables["b"] == 1., build.variables["ls_p_ch"] == 0.,
-                 build.variables["ls_p_dis"] == 1.]
+        fixed = [build.variables["b"] == 1., build.variables["p_ch"] == 0.,
+                 build.variables["p_dis"] == 1.]
         build.prob = cp.Problem(build.prob.objective, [*build.prob.constraints, *fixed])
     from cvxopf import _cost_coordinates as coordinates
     original_factory = coordinates.cost_canonicalization
@@ -484,4 +489,4 @@ def test_affine_throughput_mismatch_is_not_explained_as_cycling_slack(monkeypatc
     assert record["accounting_warning"] and not record["cycling_warning"]
     assert record["linear_throughput_epigraph_excess"] == record["cycling_epigraph_excess"] == 0.
     assert record["unexplained_objective_difference"] == pytest.approx(1000., abs=1e-3)
-    assert extract_results(build)["ls_p_ch"] is not None
+    assert extract_results(build)["p_ch"] is not None

@@ -3,10 +3,9 @@
 from dataclasses import dataclass, replace
 from fractions import Fraction as F
 
-from cvxopf import storage_lossy
+from cvxopf.storage import HOURS_PER_MONTH
 from cvxopf.generator import DispatchableGenerator
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 
 from ..az_certificate.support import quadratic
 from ..device_dual import cases
@@ -20,27 +19,21 @@ class Case:
     delta: float
     base: int
     gen: DispatchableGenerator | None = None
-    ideal: StorageUnitIdeal | None = None
-    lossy: StorageUnitLossy | None = None
+    ideal: Storage | None = None
+    lossy: Storage | None = None
 
     def units(self):
-        devices = dict(
-            generators=self.gen,
-            storage_units=self.ideal,
-            lossy_storage_units=self.lossy,
-        )
         return {
-            "generators": [],
-            **{k: [v] for k, v in devices.items() if v is not None},
+            "generators": [] if self.gen is None else [self.gen],
+            "storage_units": [u for u in (self.ideal, self.lossy) if u is not None],
         }
 
 
 def original(a):
     d = a.units()
-    gen, ideal, lossy = (
-        d[key][0] if d.get(key) else None
-        for key in ("generators", "storage_units", "lossy_storage_units")
-    )
+    gen = next(iter(d["generators"]), None)
+    ideal = next((u for u in d.get("storage_units", ()) if not u.has_losses), None)
+    lossy = next((u for u in d.get("storage_units", ()) if u.has_losses), None)
     return Case(a.name, a.p, a.q, a.delta, cases.BASE, gen, ideal, lossy)
 
 
@@ -52,7 +45,7 @@ BID = replace(
     q_max_mvar=4.7,
     cost_coeffs=(3.71, 2.93, 0.127),
 )
-IDEAL = StorageUnitIdeal(
+IDEAL = Storage(
     bus=7,
     device_id="I",
     apparent_power_rating=5.1,
@@ -60,7 +53,7 @@ IDEAL = StorageUnitIdeal(
     initial_soc=10,
     aging_weight=0.01,
 )
-LOSSY = StorageUnitLossy(
+LOSSY = Storage(
     bus=7,
     device_id="L",
     apparent_power_rating=5.1,
@@ -111,10 +104,10 @@ CASES = (
 
 
 def factors(unit, dt):
-    if isinstance(unit, StorageUnitIdeal):
+    if not unit.has_losses:
         return F(1), F(1), F(1)
     return (
-        F(float(storage_lossy._retention([unit], dt)[0])),
+        F(float((1 - unit.self_discharge_per_month) ** (dt / HOURS_PER_MONTH))),
         F(unit.charge_efficiency),
         F(1.0 / unit.discharge_efficiency),
     )

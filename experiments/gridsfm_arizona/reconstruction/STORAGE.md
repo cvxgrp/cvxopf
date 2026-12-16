@@ -121,7 +121,7 @@ applicable; withhold unknown reactive services pending evidence.
 Propose $0.01 per MWh charged **and** per MWh discharged, with each
 battery free to choose a bounded initial state equal to its final
 state. Historical endpoints would need measurements. The current
-[lossy device](../../../src/cvxopf/storage_lossy.py) fixes initial energy
+[lossy device](../../../src/cvxopf/storage.py) fixes initial energy
 and limits net power; it does not implement this [free cyclic
 proposal](../../../plans/milestone-26-free-cyclic-storage.md), separate
 directional limits or common connection constraints. No fixed midpoint,

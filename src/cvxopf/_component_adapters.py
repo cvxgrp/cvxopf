@@ -16,7 +16,7 @@ import cvxpy as cp
 import numpy as np
 from scipy.sparse import csr_matrix
 
-from cvxopf import generator, hvdc, load, nondispatchable, storage, storage_lossy
+from cvxopf import generator, hvdc, load, nondispatchable, storage
 from cvxopf._component_adapter import (
     ACNetworkState,
     SquaredVoltageNetworkState,
@@ -53,8 +53,7 @@ from cvxopf.generator import DispatchableGenerator
 from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 
 
 def _array(prepared: Mapping[str, object], key: str) -> np.ndarray:
@@ -127,11 +126,14 @@ def _selected_box(
     return emit_exact_box(variable, box, family, representation)
 
 
-def _capability_options(context: StepContext | VectorizedContext) -> dict[str, bool]:
-    """Keep disabled component invocations unchanged, including keyword shape."""
-    if not context.numerical_preparation.normalize_device_limits:
-        return {}
-    return {"normalize_limits": True, "use_soc": context.formulation == "socp"}
+def _capability_options(
+    context: StepContext | VectorizedContext, *, native_soc: bool = False,
+) -> dict[str, bool]:
+    if context.numerical_preparation.normalize_device_limits:
+        return {"normalize_limits": True, "use_soc": context.formulation == "socp"}
+    if native_soc and context.formulation == "socp":
+        return {"use_soc": True}
+    return {}
 
 
 def _time_major_values(
@@ -1115,7 +1117,7 @@ NONDISPATCHABLE_ADAPTER = ComponentAdapter[NondispatchableUnit, NondispatchableI
 
 
 def _storage_prepare(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     inputs: None,
     context: PreparationContext,
 ) -> Mapping[str, object]:
@@ -1124,8 +1126,13 @@ def _storage_prepare(
         context.nb,
         dict(context.ext_to_int),
         set(context.ext_bus_ids),
+        context.delta,
     )
-    prepared["storage_delta"] = context.delta
+    prepared["storage_cycling_prices"] = storage._cycling_prices(prepared)
+    if "storage_ideal_indices" in prepared and prepared["storage_ideal_indices"].size:
+        prepared["storage_power_order"] = np.argsort(np.r_[
+            prepared["storage_ideal_indices"], prepared["storage_loss_indices"]
+        ])
     return prepared
 
 
@@ -1133,16 +1140,17 @@ def _storage_metadata(
     prepared: Mapping[str, object],
     formulation: Formulation,
 ) -> Mapping[str, object]:
-    return storage._build_metadata(dict(prepared))
+    return {k: v for k, v in prepared.items() if k not in {"storage_cycling_prices", "storage_power_order"}}
 
 
 def _storage_variable_specs(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: StepContext,
 ) -> tuple[VariableSpec, ...]:
     shape = (cast(int, prepared["ns"]),)
-    specs = [VariableSpec("b", shape)]
+    prices = cast(dict[str, np.ndarray], prepared["storage_cycling_prices"])
+    specs = [VariableSpec(name, weights.shape) for name, weights in prices.items()]
     if supports_reactive_power(context.formulation):
         specs.append(VariableSpec("b_q", shape))
     specs.append(VariableSpec("soc", shape))
@@ -1150,15 +1158,16 @@ def _storage_variable_specs(
 
 
 def _storage_injections(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
 ) -> InjectionContribution:
+    power = storage.net_power(variables, prepared)
     if supports_reactive_power(context.formulation):
         p_pu, q_pu, inv_base_mva = storage.ac_injections(
             list(units),
-            variables["b"],
+            power,
             variables["b_q"],
             dict(context.ext_to_int),
             incidence=_array(prepared, "Cs"),
@@ -1166,7 +1175,7 @@ def _storage_injections(
     else:
         p_pu, q_pu, inv_base_mva = storage.dc_injections(
             list(units),
-            variables["b"],
+            power,
             dict(context.ext_to_int),
             incidence=_array(prepared, "Cs"),
         )
@@ -1174,56 +1183,67 @@ def _storage_injections(
 
 
 def _storage_operating_constraints(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
 ) -> OperatingSetContribution:
+    power = storage.net_power(variables, prepared)
     if supports_reactive_power(context.formulation):
         constraints = storage.ac_operating_constraints(
             list(units),
-            variables["b"],
+            power,
             variables["b_q"],
             variables["soc"],
-            **_capability_options(context),
+            **_capability_options(context, native_soc="p_ch" in variables),
         )
     else:
         constraints = storage.dc_operating_constraints(
             list(units),
-            variables["b"],
+            power,
             variables["soc"],
         )
+    if "p_ch" in variables:
+        constraints.extend((variables["p_ch"] >= 0, variables["p_dis"] >= 0))
     return OperatingSetContribution(tuple(constraints))
 
 
 def _storage_step_cost(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: StepContext,
 ) -> cp.Expression:
-    return storage.storage_cost_expr(list(units), variables["b"])
+    return storage.cycling_cost_rate(prepared["storage_cycling_prices"], variables)
 
 
 def _storage_cost_coordinates(
     prepared: Mapping[str, object], variables: Mapping[str, cp.Variable],
-    context: StepContext, rate: cp.Expression,
+    context: StepContext | VectorizedContext, rate: cp.Expression,
 ) -> tuple[CostCoordinateTerm, ...]:
-    return (CostCoordinateTerm(rate, (CostCoordinateLeaf(
-        variables["b"], cp.Constant(_array(prepared, "storage_aging_weight")), rate, "cycling"
-    ),)),)
+    if context.formulation != "ac":
+        return ()
+    prices = cast(dict[str, np.ndarray], prepared["storage_cycling_prices"])
+    vectorized = isinstance(context, VectorizedContext)
+    parts = (rate,) if len(prices) == 1 else rate.args
+    leaves = tuple(
+        CostCoordinateLeaf(variables[name], cp.Constant(weights[:, None] if vectorized else weights),
+                           subtotal, "cycling" if name == "b" else "linear_cycling")
+        for (name, weights), subtotal in zip(prices.items(), parts, strict=True)
+    )
+    return (CostCoordinateTerm(rate, leaves, 0 if vectorized else None),)
 
 
 def _storage_horizon(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variable_history: Mapping[str, Sequence[cp.Variable]],
     context: HorizonContext,
 ) -> HorizonContribution:
-    b_history = list(variable_history["b"])
     soc_history = list(variable_history["soc"])
     constraints = storage.coupling_constraints(
-        list(units), b_history, soc_history, context.delta
+        list(units), variable_history.get("b"), soc_history, context.delta, data=prepared,
+        p_ch=variable_history.get("p_ch"), p_dis=variable_history.get("p_dis"),
     )
     terminal_cost = storage.terminal_cost_expr(list(units), soc_history[-1])
     return HorizonContribution(
@@ -1233,54 +1253,44 @@ def _storage_horizon(
 
 
 def _storage_vectorized_variable_specs(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     context: VectorizedContext,
 ) -> tuple[HorizonVariableSpec, ...]:
     ns = cast(int, prepared["ns"])
-    if supports_reactive_power(context.formulation):
+    prices = cast(dict[str, np.ndarray], prepared["storage_cycling_prices"])
+    reactive = supports_reactive_power(context.formulation)
+    specs = []
+    for name, weights in prices.items():
+        attributes: Mapping[str, object] = {}
+        if name == "b" and not reactive:
+            rating = _array(prepared, "storage_apparent_power_rating")
+            if "storage_ideal_indices" in prepared:
+                rating = rating[_array(prepared, "storage_ideal_indices")]
+            attributes = _leaf_bounds(-rating, rating, native_shape=weights.shape, context=context,
+                                      family=VariableBoxFamily.STORAGE_REAL_POWER)
+        specs.append(HorizonVariableSpec(name, weights.shape, attributes=attributes))
+    soc_attributes: Mapping[str, object] = {}
+    if reactive:
         _require_explicit_bounds(context, VariableBoxFamily.STORAGE_SOC)
-        return (
-            HorizonVariableSpec("b", (ns,)), HorizonVariableSpec("b_q", (ns,)),
-            HorizonVariableSpec("soc", (ns,), temporal_class="boundary",
-                                result_view="post_step_boundaries"),
+        specs.append(HorizonVariableSpec("b_q", (ns,)))
+    else:
+        soc_attributes = _leaf_bounds(
+            np.zeros(ns), _array(prepared, "storage_capacity"), native_shape=(ns,),
+            context=context, family=VariableBoxFamily.STORAGE_SOC, variable_temporal_class="boundary",
         )
-    rating = _array(prepared, "storage_apparent_power_rating")
-    capacity = _array(prepared, "storage_capacity")
-    power_attributes = _leaf_bounds(
-        -rating,
-        rating,
-        native_shape=(ns,),
-        context=context,
-        family=VariableBoxFamily.STORAGE_REAL_POWER,
-    )
-    soc_attributes = _leaf_bounds(
-        np.zeros(ns),
-        capacity,
-        native_shape=(ns,),
-        context=context,
-        family=VariableBoxFamily.STORAGE_SOC,
-        variable_temporal_class="boundary",
-    )
-    return (
-        HorizonVariableSpec("b", (ns,), attributes=power_attributes),
-        HorizonVariableSpec(
-            "soc",
-            (ns,),
-            temporal_class="boundary",
-            attributes=soc_attributes,
-            result_view="post_step_boundaries",
-        ),
-    )
+    specs.append(HorizonVariableSpec("soc", (ns,), temporal_class="boundary",
+                                     attributes=soc_attributes, result_view="post_step_boundaries"))
+    return tuple(specs)
 
 
 def _storage_vectorized_assembly(
-    units: Sequence[StorageUnitIdeal],
+    units: Sequence[Storage],
     prepared: Mapping[str, object],
     variables: Mapping[str, cp.Variable],
     context: VectorizedContext,
 ) -> VectorizedModelContribution:
-    power = variables["b"]
+    power = storage.net_power(variables, prepared)
     soc = variables["soc"]
     operating: tuple[cp.Constraint, ...] = ()
     if supports_reactive_power(context.formulation):
@@ -1290,16 +1300,26 @@ def _storage_vectorized_assembly(
         )
         operating = tuple(storage.vectorized_ac_operating_constraints(
             list(units), power, variables["b_q"], soc,
-            **_capability_options(context),
+            **_capability_options(context, native_soc="p_ch" in variables),
         ))
     else:
         p_pu, q_pu, scale = storage.dc_injections(
             list(units), power, dict(context.ext_to_int), incidence=_array(prepared, "Cs"),
         )
+    if "p_ch" in variables:
+        charge, discharge = variables["p_ch"], variables["p_dis"]
+        operating += (charge >= 0, discharge >= 0)
+        if not supports_reactive_power(context.formulation):
+            rating = _array(prepared, "storage_apparent_power_rating")[
+                _array(prepared, "storage_loss_indices"), None
+            ]
+            net = discharge - charge
+            operating += (net >= -rating, net <= rating)
     constraints = storage.vectorized_coupling_constraints(
-        list(units), power, soc, context.delta
+        list(units), variables.get("b"), soc, context.delta, data=prepared,
+        p_ch=variables.get("p_ch"), p_dis=variables.get("p_dis"),
     )
-    stage_cost_rate = storage.vectorized_storage_cost_rate(list(units), power)
+    stage_cost_rate = storage.cycling_cost_rate(prepared["storage_cycling_prices"], variables)
     terminal_cost = storage.terminal_cost_expr(list(units), soc[:, -1])
     horizon_expressions = (
         {} if terminal_cost is None else {"storage_terminal_cost": terminal_cost}
@@ -1308,10 +1328,7 @@ def _storage_vectorized_assembly(
         injection=InjectionContribution(p_pu, q_pu, scale),
         operating_constraints=operating,
         stage_cost_rate=stage_cost_rate,
-        cost_coordinates=(() if context.formulation != "ac" else
-                          (CostCoordinateTerm(stage_cost_rate, (CostCoordinateLeaf(power,
-                           cp.Constant(_array(prepared, "storage_aging_weight")[:, np.newaxis]),
-                           stage_cost_rate, "cycling"),), 0),)),
+        cost_coordinates=_storage_cost_coordinates(prepared, variables, context, stage_cost_rate),
         horizon=HorizonContribution(
             constraints=tuple(constraints),
             terminal_cost=terminal_cost,
@@ -1320,7 +1337,7 @@ def _storage_vectorized_assembly(
     )
 
 
-STORAGE_AC = FormulationAdapter[StorageUnitIdeal](
+STORAGE_AC = FormulationAdapter[Storage](
     capability=FormulationCapability.ACTIVE,
     variable_specs=_storage_variable_specs,
     injections=_storage_injections,
@@ -1331,7 +1348,7 @@ STORAGE_AC = FormulationAdapter[StorageUnitIdeal](
     vectorized_variable_specs=_storage_vectorized_variable_specs,
     vectorized_assembly=_storage_vectorized_assembly,
 )
-STORAGE_DC = FormulationAdapter[StorageUnitIdeal](
+STORAGE_DC = FormulationAdapter[Storage](
     capability=FormulationCapability.ACTIVE,
     variable_specs=_storage_variable_specs,
     injections=_storage_injections,
@@ -1341,7 +1358,7 @@ STORAGE_DC = FormulationAdapter[StorageUnitIdeal](
     vectorized_variable_specs=_storage_vectorized_variable_specs,
     vectorized_assembly=_storage_vectorized_assembly,
 )
-STORAGE_ADAPTER = ComponentAdapter[StorageUnitIdeal, None](
+STORAGE_ADAPTER = ComponentAdapter[Storage, None](
     name="storage",
     prepare=_storage_prepare,
     metadata=_storage_metadata,
@@ -1351,190 +1368,6 @@ STORAGE_ADAPTER = ComponentAdapter[StorageUnitIdeal, None](
         "lossy_dc": STORAGE_DC,
         "singlenode_dc": STORAGE_DC,
     },
-)
-
-
-def _lossy_storage_prepare(
-    units: Sequence[StorageUnitLossy],
-    inputs: None,
-    context: PreparationContext,
-) -> Mapping[str, object]:
-    return storage_lossy._prepare_data(
-        list(units),
-        context.nb,
-        dict(context.ext_to_int),
-        set(context.ext_bus_ids),
-        context.delta,
-    )
-
-
-def _lossy_storage_metadata(
-    prepared: Mapping[str, object],
-    formulation: Formulation,
-) -> Mapping[str, object]:
-    return dict(prepared)
-
-
-def _lossy_storage_variable_names(formulation: Formulation) -> tuple[str, ...]:
-    reactive = ("ls_b_q",) if supports_reactive_power(formulation) else ()
-    return ("ls_p_ch", "ls_p_dis", *reactive)
-
-
-def _lossy_storage_variable_specs(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    context: StepContext,
-) -> tuple[VariableSpec, ...]:
-    shape = (cast(int, prepared["n_ls"]),)
-    names = (*_lossy_storage_variable_names(context.formulation), "ls_soc")
-    return tuple(VariableSpec(name, shape) for name in names)
-
-
-def _lossy_storage_injections(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    variables: Mapping[str, cp.Variable],
-    context: StepContext,
-) -> InjectionContribution:
-    return InjectionContribution(*storage_lossy.injections(
-        variables["ls_p_ch"], variables["ls_p_dis"], variables.get("ls_b_q"),
-        _array(prepared, "Cls"),
-    ))
-
-
-def _lossy_storage_operating_constraints(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    variables: Mapping[str, cp.Variable],
-    context: StepContext,
-) -> OperatingSetContribution:
-    return OperatingSetContribution(tuple(storage_lossy.operating_constraints(
-        list(units), variables["ls_p_ch"], variables["ls_p_dis"],
-        variables["ls_soc"], variables.get("ls_b_q"),
-        **_capability_options(context),
-    )))
-
-
-def _lossy_storage_step_cost(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    variables: Mapping[str, cp.Variable],
-    context: StepContext,
-) -> cp.Expression:
-    return storage_lossy.throughput_cost_rate(
-        list(units), variables["ls_p_ch"], variables["ls_p_dis"]
-    )
-
-
-def _lossy_storage_cost_coordinates(
-    prepared: Mapping[str, object], variables: Mapping[str, cp.Variable],
-    context: StepContext | VectorizedContext, rate: cp.Expression,
-) -> tuple[CostCoordinateTerm, ...]:
-    if context.formulation != "ac":
-        return ()
-    vectorized = isinstance(context, VectorizedContext)
-    weights = _array(prepared, "ls_aging_weight")
-    price = cp.Constant(weights[:, np.newaxis] if vectorized else weights)
-    return (CostCoordinateTerm(rate, tuple(
-        CostCoordinateLeaf(variables[name], price, subtotal, "linear_cycling")
-        for name, subtotal in zip(("ls_p_ch", "ls_p_dis"), rate.args, strict=True)
-    ), 0 if vectorized else None),)
-
-
-def _lossy_storage_horizon_contribution(
-    units: Sequence[StorageUnitLossy],
-    constraints: Sequence[cp.Constraint],
-    terminal_soc: cp.Expression,
-) -> HorizonContribution:
-    terminal_cost = storage.terminal_cost_expr(list(units), terminal_soc)
-    return HorizonContribution(
-        constraints=tuple(constraints),
-        terminal_cost=terminal_cost,
-        expressions=(
-            {} if terminal_cost is None else {"ls_terminal_cost": terminal_cost}
-        ),
-    )
-
-
-def _lossy_storage_horizon(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    variable_history: Mapping[str, Sequence[cp.Variable]],
-    context: HorizonContext,
-) -> HorizonContribution:
-    soc_history = list(variable_history["ls_soc"])
-    constraints = storage_lossy.coupling_constraints(
-        list(units),
-        list(variable_history["ls_p_ch"]),
-        list(variable_history["ls_p_dis"]),
-        soc_history,
-        context.delta,
-    )
-    return _lossy_storage_horizon_contribution(units, constraints, soc_history[-1])
-
-
-def _lossy_storage_vectorized_variable_specs(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    context: VectorizedContext,
-) -> tuple[HorizonVariableSpec, ...]:
-    n_ls = cast(int, prepared["n_ls"])
-    return (
-        *(HorizonVariableSpec(name, (n_ls,))
-          for name in _lossy_storage_variable_names(context.formulation)),
-        HorizonVariableSpec("ls_soc", (n_ls,), temporal_class="boundary",
-                            result_view="post_step_boundaries"),
-    )
-
-
-def _lossy_storage_vectorized_assembly(
-    units: Sequence[StorageUnitLossy],
-    prepared: Mapping[str, object],
-    variables: Mapping[str, cp.Variable],
-    context: VectorizedContext,
-) -> VectorizedModelContribution:
-    p_ch, p_dis, soc = variables["ls_p_ch"], variables["ls_p_dis"], variables["ls_soc"]
-    b_q = variables.get("ls_b_q")
-    constraints = storage_lossy.vectorized_coupling_constraints(
-        list(units), p_ch, p_dis, soc, context.delta
-    )
-    rate = storage_lossy.throughput_cost_rate(list(units), p_ch, p_dis)
-    return VectorizedModelContribution(
-        injection=InjectionContribution(*storage_lossy.injections(
-            p_ch, p_dis, b_q, _array(prepared, "Cls")
-        )),
-        operating_constraints=tuple(storage_lossy.operating_constraints(
-            list(units), p_ch, p_dis, soc[:, 1:], b_q,
-            **_capability_options(context),
-        )),
-        stage_cost_rate=rate,
-        cost_coordinates=_lossy_storage_cost_coordinates(prepared, variables, context, rate),
-        horizon=_lossy_storage_horizon_contribution(units, constraints, soc[:, -1]),
-    )
-
-
-LOSSY_STORAGE_ACTIVE = FormulationAdapter[StorageUnitLossy](
-    capability=FormulationCapability.ACTIVE,
-    variable_specs=_lossy_storage_variable_specs,
-    injections=_lossy_storage_injections,
-    operating_constraints=_lossy_storage_operating_constraints,
-    step_cost=_lossy_storage_step_cost,
-    cost_coordinates=_lossy_storage_cost_coordinates,
-    horizon=_lossy_storage_horizon,
-    vectorized_variable_specs=_lossy_storage_vectorized_variable_specs,
-    vectorized_assembly=_lossy_storage_vectorized_assembly,
-)
-LOSSY_STORAGE_ADAPTER = ComponentAdapter[StorageUnitLossy, None](
-    name="lossy_storage",
-    prepare=_lossy_storage_prepare,
-    metadata=_lossy_storage_metadata,
-    formulations={
-        "ac": LOSSY_STORAGE_ACTIVE,
-        "socp": LOSSY_STORAGE_ACTIVE,
-        "lossy_dc": LOSSY_STORAGE_ACTIVE,
-        "singlenode_dc": LOSSY_STORAGE_ACTIVE,
-    },
-    cost_expression_name="ls_cost",
 )
 
 
@@ -1839,8 +1672,7 @@ def component_requests(
     load_units: Sequence[Load] = (),
     load_inputs: LoadInputs | None = None,
     load_participates_when_empty: bool = False,
-    storage_units: Sequence[StorageUnitIdeal] = (),
-    lossy_storage_units: Sequence[StorageUnitLossy] = (),
+    storage_units: Sequence[Storage] = (),
     nondispatchable_units: Sequence[NondispatchableUnit] = (),
     nondispatchable_inputs: NondispatchableInputs | None = None,
     hvdc_links: Sequence[HVDCLink] = (),
@@ -1869,11 +1701,6 @@ def component_requests(
         ComponentRequest(
             STORAGE_ADAPTER,
             tuple(storage_units),
-            required_capability=FormulationCapability.ACTIVE,
-        ),
-        ComponentRequest(
-            LOSSY_STORAGE_ADAPTER,
-            tuple(lossy_storage_units),
             required_capability=FormulationCapability.ACTIVE,
         ),
         ComponentRequest(

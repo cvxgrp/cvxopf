@@ -193,14 +193,14 @@ battery's initial energy at the end of the horizon.
 import numpy as np
 import pandas as pd
 
-from cvxopf import StorageUnitIdeal, build_opf_multistep, extract_results
+from cvxopf import Storage, build_opf_multistep, extract_results
 from cvxopf.testcases import case9
 
 case = case9()
 scales = [0.8, 1.0, 1.2]
 df_P = pd.DataFrame(np.outer(scales, case["bus"][:, 2]))
 df_Q = pd.DataFrame(np.outer(scales, case["bus"][:, 3]))
-battery = StorageUnitIdeal(
+battery = Storage(
     bus=5,
     apparent_power_rating=50.0,  # MVA
     capacity=100.0,              # MWh
@@ -223,8 +223,8 @@ if results["soc"] is not None:
 
 `delta` is the interval duration in hours. Total cost integrates operating
 cost rates over time and adds end-of-horizon costs once. Storage power is
-positive for discharge; extracted multistep arrays have time along the first
-axis. Device IDs match renewable, load and HVDC time-series columns to the
+positive for discharge. Every battery uses the same result keys. Columns of
+`b` and `soc` follow the order of `storage=`, including fleets with mixed efficiencies. Device IDs match renewable, load and HVDC time-series columns to the
 correct devices. See [final-energy constraints and penalties](docs/modeling.md#battery-storage-example),
 [time-series and variable layouts](docs/modeling.md#multi-step-example), and
 [objective units](docs/modeling.md#objective-units-and-time-discretization).

@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import (NumericalPreparation, OPFOptions, OPFBuild, StorageUnitIdeal,
+from cvxopf import (NumericalPreparation, OPFOptions, OPFBuild, Storage,
                     HVDCLink, build_opf, build_opf_multistep, extract_results,
                     gen_from_matpower, CostAccuracyWarning)
 from cvxopf._cost_coordinates import (CostCoordinateLeaf, CostCoordinateTerm, ObjectiveCostContribution,
@@ -110,12 +110,12 @@ def test_complete_costs_integrated_once_with_hvdc_and_terminal(delta, pwl, lossy
     generators = gen_from_matpower(case["gen"], case["gencost"])
     if not pwl:
         generators[0] = replace(generators[0], cost_coeffs=(17., -2., .1))
-    storage = [StorageUnitIdeal(5, 10., 40., 20., aging_weight=.01,
+    storage = [Storage(5, 10., 40., 20., aging_weight=.01,
                terminal_soc=20., terminal_cost="quadratic", terminal_weight=.7),
-               StorageUnitIdeal(6, 10., 40., 20., aging_weight=0.)]
+               Storage(6, 10., 40., 20., aging_weight=0.)]
     loads = [replace(load, shedding_cost_per_mwh=5000.) for load in loads_from_matpower(case["bus"])]
-    build = build_opf_multistep(case, T=2, loads=loads, generators=generators, storage=storage,
-            lossy_storage=_lossy_units() if lossy else None,
+    build = build_opf_multistep(case, T=2, loads=loads, generators=generators,
+            storage=[*storage, *(_lossy_units() if lossy else [])],
             hvdc=[HVDCLink(5, 7, -5., 0., cost_coeffs=(3., .1, .01))], delta=delta,
             options=OPFOptions(numerical_preparation=POLICY))
     for value in (.1, .3):

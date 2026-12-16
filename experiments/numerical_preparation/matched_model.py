@@ -18,7 +18,7 @@ from cvxpy.reductions.dnlp2smooth.dnlp2smooth import Dnlp2Smooth
 from cvxpy.reductions.solvers.nlp_solvers.ipopt_nlpif import IPOPT
 from cvxpy.reductions.solvers.solving_chain import SolvingChain
 
-from cvxopf import (NumericalPreparation, OPFOptions, StorageUnitIdeal, Load,
+from cvxopf import (NumericalPreparation, OPFOptions, Storage, Load,
                     NondispatchableUnit, DispatchableGenerator, build_opf_multistep)
 from cvxopf._cvxpy_dispatch import sparse_dispatch_policy
 from cvxopf._numerical_preparation import resolve_fixed_map
@@ -85,7 +85,7 @@ def thaw(item):
     value = deepcopy(item["physical_inputs"])
     value["case"] = {k: np.asarray(v) if isinstance(v, list) else v
                      for k, v in value["case"].items()}
-    for name, cls in (("storage", StorageUnitIdeal), ("generators", DispatchableGenerator),
+    for name, cls in (("storage", Storage), ("generators", DispatchableGenerator),
                       ("loads", Load), ("nondispatchable", NondispatchableUnit)):
         value[name] = [cls(**v) for v in value[name]]
     for name in ("df_load_p", "df_load_q", "df_nd"):

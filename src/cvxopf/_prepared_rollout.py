@@ -15,7 +15,7 @@ from cvxopf.hierarchical import _device_ids, _validate_frame, HierarchicalPolicy
 from cvxopf.generator import DispatchableGenerator
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 
 
 def physical_snapshot(kwargs):
@@ -47,11 +47,13 @@ def physical_snapshot(kwargs):
         raise ValueError("unqualified rollout numerical/physical options")
     fleets = {}
     for key, cls in (("generators", DispatchableGenerator), ("loads", Load),
-                     ("storage", StorageUnitIdeal), ("nondispatchable", NondispatchableUnit)):
+                     ("storage", Storage), ("nondispatchable", NondispatchableUnit)):
         units = tuple(deepcopy(kwargs.get(key, ())))
         if not units or any(type(x) is not cls for x in units):
             raise ValueError(f"unsupported rollout {key} fleet")
         fleets[key] = units
+    if any(unit.has_losses for unit in fleets["storage"]):
+        raise ValueError("prepared rollout requires ideal storage")
     ids = {key: _device_ids(units, family=key, required=key != "generators")
            for key, units in fleets.items()}
     if any(x.shedding_cost_per_mwh is None for x in fleets["loads"]):

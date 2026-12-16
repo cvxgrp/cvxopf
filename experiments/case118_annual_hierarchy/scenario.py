@@ -9,7 +9,7 @@ from typing import Mapping
 import numpy as np
 import pandas as pd
 
-from cvxopf import Load, NondispatchableUnit, StorageUnitIdeal
+from cvxopf import Load, NondispatchableUnit, Storage
 
 from experiments.case118_annual_hierarchy.pglib_case import (
     loads_from_pglib_case,
@@ -79,7 +79,7 @@ class MaterializedPilot:
     df_load_q: pd.DataFrame
     nondispatchable: tuple[NondispatchableUnit, ...]
     df_nd: pd.DataFrame
-    storage: tuple[StorageUnitIdeal, ...]
+    storage: tuple[Storage, ...]
 
 
 @dataclass(frozen=True)
@@ -337,7 +337,7 @@ def materialize_pilot(
         raise RuntimeError("every storage cluster must have positive active load")
     ratings = aggregate_storage_power * cluster_load / np.sum(cluster_load)
     storage = tuple(
-        StorageUnitIdeal(
+        Storage(
             bus=external_bus,
             apparent_power_rating=float(rating),
             capacity=float(rating * parameters.storage_duration_hours),

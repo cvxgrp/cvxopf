@@ -2,7 +2,7 @@
 """
 AC-OPF with a single battery storage unit on case9, T=24 time steps.
 
-Demonstrates StorageUnitIdeal with the AC formulation over a full 24-hour
+Demonstrates Storage with the AC formulation over a full 24-hour
 day with sinusoidal load variation (one complete period across 24 steps):
 
     scale(t) = 1.0 + 0.3 * sin(2*pi*t/24)
@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf.testcases import case9
-from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+from cvxopf.problem import build_opf_multistep, Storage
 from cvxopf.results import extract_results
 
 
@@ -43,7 +43,7 @@ def main():
     df_Q = pd.DataFrame(np.outer(scales, Qd_base))
 
     # Storage unit on bus 5 (external bus ID in case9)
-    unit = StorageUnitIdeal(
+    unit = Storage(
         bus=5,
         apparent_power_rating=60.0,   # S_max = 60 MVA
         capacity=150.0,               # Q     = 150 MWh

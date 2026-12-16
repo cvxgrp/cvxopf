@@ -24,7 +24,7 @@ from cvxopf.hvdc import HVDCLink
 from cvxopf.load import Load
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.problem import OPFBuild, OPFOptions
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 
 
 OuterPolicy = Literal["frozen", "replan_every_step"]
@@ -496,7 +496,7 @@ class HierarchicalInputs:
     delta: float
     generators: tuple[DispatchableGenerator, ...]
     loads: tuple[Load, ...]
-    storage: tuple[StorageUnitIdeal, ...]
+    storage: tuple[Storage, ...]
     df_load_p: pd.DataFrame
     df_load_q: pd.DataFrame | None = None
     nondispatchable: tuple[NondispatchableUnit, ...] = ()
@@ -541,7 +541,7 @@ class HierarchicalInputs:
         fleet_types = (
             ("generators", generators, DispatchableGenerator),
             ("loads", loads, Load),
-            ("storage", storage, StorageUnitIdeal),
+            ("storage", storage, Storage),
             ("nondispatchable", nondispatchable, NondispatchableUnit),
             ("hvdc", hvdc, HVDCLink),
         )
@@ -556,6 +556,8 @@ class HierarchicalInputs:
             )
         if not storage:
             raise ValueError("hierarchical control requires at least one storage unit")
+        if any(unit.has_losses for unit in storage):
+            raise ValueError("hierarchical control requires ideal storage")
         storage_ids = _device_ids(storage, family="storage", required=True)
         load_ids = _device_ids(loads, family="loads", required=True)
         if any(unit.shedding_cost_per_mwh is not None for unit in loads):

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import NumericalPreparation, OPFOptions, StorageUnitIdeal
+from cvxopf import NumericalPreparation, OPFOptions, Storage
 from cvxopf.testcases import case9
 from . import binding, worker
 from .run import command_for
@@ -101,7 +101,7 @@ def test_native_entry_receipt_has_matched_physical_coordinates_and_applied_optio
         case["gen"][0, 8:10] = 50.
         kwargs.update(T=2, df_P=pd.DataFrame(np.tile(case["bus"][:, 2], (2, 1))),
                       df_Q=pd.DataFrame(np.tile(case["bus"][:, 3], (2, 1))),
-                      storage=[StorageUnitIdeal(bus=1, apparent_power_rating=20., capacity=30., initial_soc=10.)],
+                      storage=[Storage(bus=1, apparent_power_rating=20., capacity=30., initial_soc=10.)],
                       options=OPFOptions(numerical_preparation=NumericalPreparation(
                           normalize_device_limits=True, exact_fixed_boxes=True, cost_coordinates=True,
                           objective_assembly="component_first",

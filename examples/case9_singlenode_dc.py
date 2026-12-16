@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf.testcases import case9, make_singlenode_case
-from cvxopf.problem import build_opf, build_opf_multistep, StorageUnitIdeal
+from cvxopf.problem import build_opf, build_opf_multistep, Storage
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.results import extract_results
 from cvxopf.generator import DispatchableGenerator
@@ -45,7 +45,7 @@ case = make_singlenode_case(
         ),
     ],
 )
-storage = StorageUnitIdeal(
+storage = Storage(
     bus=1, apparent_power_rating=50.0, capacity=100.0,
     initial_soc=50.0, aging_weight=1e-2,
 )

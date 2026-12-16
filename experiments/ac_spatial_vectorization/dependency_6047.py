@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from cvxopf import HierarchicalAcceptanceTolerances, HierarchicalInputs, StorageUnitIdeal, build_opf_multistep
+from cvxopf import HierarchicalAcceptanceTolerances, HierarchicalInputs, Storage, build_opf_multistep
 from cvxopf._ac_start_mapping import pack_start
 from cvxopf.network import make_branch_admittance, make_ybus_matpower, reindex_case_to_consecutive
 from experiments.case118_annual_hierarchy import run_s4b, streaming_runner as streaming
@@ -37,7 +37,7 @@ PRIMARY_DIGESTS = {
 @dataclass(frozen=True)
 class WindowFixture:
     inputs: HierarchicalInputs
-    storage: tuple[StorageUnitIdeal, ...]
+    storage: tuple[Storage, ...]
     tolerances: HierarchicalAcceptanceTolerances
     assigned_start: dict
     stepwise_start: dict

@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from cvxopf import DispatchableGenerator, Load, OPFOptions, StorageUnitIdeal
+from cvxopf import DispatchableGenerator, Load, OPFOptions, Storage
 from experiments.tracy_socp_transfer_preflight import preflight as p
 from experiments.tracy_socp_transfer_preflight import automatic_loops as a
 from experiments.tracy_socp_transfer_preflight.historical_replay import (
@@ -121,7 +121,7 @@ def triangle(pin=250):
         ],
         loads=[],
         storage=[
-            StorageUnitIdeal(
+            Storage(
                 101, apparent_power_rating=1000, capacity=1000, initial_soc=500
             )
         ],

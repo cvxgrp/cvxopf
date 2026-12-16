@@ -5,6 +5,7 @@ from contextlib import nullcontext
 import gzip
 import hashlib
 import json
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -781,10 +782,14 @@ def test_s1_tracked_record_binds_runner_and_nonexecution_contract():
     metadata = json.loads(
         (EXPERIMENT_DIRECTORY / "S1_RESULTS_METADATA.json").read_text()
     )
-    runner = EXPERIMENT_DIRECTORY / "run_s1.py"
-    assert hashlib.sha256(runner.read_bytes()).hexdigest() == (
-        metadata["execution_source"]["runner_sha256"]
-    )
+    source = metadata["execution_source"]
+    commit = source["git_commit"]
+    assert commit == "ab0cf9d62d5e65f3a2d5bac7bf8aa5fecd7ef3f8"
+    assert source["runner_sha256"] == "b2986574ac990c130e07ba80b4102000bda279bf7000a0d6827702449d75a432"
+    # A full checkout can verify the actual bytes that produced the archived run.
+    if subprocess.check_output(["git", "rev-parse", "--is-shallow-repository"]).strip() == b"false":
+        runner = subprocess.check_output(["git", "show", f"{commit}:{EXPERIMENT_DIRECTORY}/run_s1.py"])
+        assert hashlib.sha256(runner).hexdigest() == source["runner_sha256"]
     assert metadata["status"] == "complete"
     assert all(
         worker["eligible_for_advancement"]

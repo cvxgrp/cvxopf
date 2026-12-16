@@ -18,7 +18,7 @@ import subprocess
 import numpy as np
 import pandas as pd
 
-from cvxopf.storage import StorageUnitIdeal
+from cvxopf.storage import Storage
 from experiments.case118_annual_hierarchy.pglib_case import (
     SOURCE_CASE_PATH,
     SOURCE_REVISION,
@@ -188,7 +188,7 @@ def prepare() -> PreparedInputs:
     }
     energy = float(4 * scaled.load.mean())
     aging = next(
-        f.default for f in fields(StorageUnitIdeal) if f.name == "aging_weight"
+        f.default for f in fields(Storage) if f.name == "aging_weight"
     )
     storage_records = []
     for pool, hosts in (

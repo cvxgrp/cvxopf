@@ -63,7 +63,7 @@ from cvxopf._ac_start_mapping import (
     variables_by_name as _variables_by_name, pack_start, stepwise_values,
     stepwise_template, project_stepwise_values,
 )
-from cvxopf.storage import StorageUnitIdeal, storage_cost_expr
+from cvxopf.storage import Storage, storage_cost_expr
 
 
 _STEP_NAME = re.compile(r"^(?P<base>.+)_(?P<step>\d+)$")
@@ -101,7 +101,7 @@ class _ExecutionInputs:
     delta: float
     generators: tuple[DispatchableGenerator, ...]
     loads: tuple[Load, ...]
-    storage: tuple[StorageUnitIdeal, ...]
+    storage: tuple[Storage, ...]
     nondispatchable: tuple[NondispatchableUnit, ...]
     hvdc: tuple[HVDCLink, ...]
     df_load_p: pd.DataFrame
@@ -179,7 +179,7 @@ def _initial_soc(snapshot: _ExecutionInputs) -> dict[str, float]:
 
 def _outer_storage(
     snapshot: _ExecutionInputs, realized_soc: Mapping[str, float]
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     initial = _aligned(realized_soc, snapshot.storage_device_ids, "realized SoC")
     return tuple(
         replace(unit, initial_soc=float(initial[index]))
@@ -192,14 +192,14 @@ def _inner_storage(
     policy: HierarchicalPolicy,
     realized_soc: Mapping[str, float],
     target_soc: Mapping[str, float] | None,
-) -> tuple[StorageUnitIdeal, ...]:
+) -> tuple[Storage, ...]:
     initial = _aligned(realized_soc, snapshot.storage_device_ids, "realized SoC")
     target = (
         None
         if target_soc is None
         else _aligned(target_soc, snapshot.storage_device_ids, "terminal target")
     )
-    units: list[StorageUnitIdeal] = []
+    units: list[Storage] = []
     for index, unit in enumerate(snapshot.storage):
         terminal_soc = None if target is None else float(target[index])
         terminal_constraint = None
@@ -226,7 +226,7 @@ def _build_window(
     formulation: Literal["ac", "lossy_dc"],
     start: int,
     stop: int,
-    storage: tuple[StorageUnitIdeal, ...],
+    storage: tuple[Storage, ...],
     *,
     temporal_assembly: TemporalAssembly = "stepwise",
 ) -> OPFBuild:
@@ -316,15 +316,11 @@ def _identity_error(
 
 def _complete_start(build: OPFBuild) -> dict[str, np.ndarray]:
     _set_nlp_initial_point(build.prob)
-    if build.temporal_assembly == "vectorized":
-        for name, initial_key in (
-            ("soc", "storage_initial_soc"), ("ls_soc", "ls_initial_soc")
-        ):
-            if name in build.variables:
-                soc = build.variables[name]
-                value = np.asarray(soc.value, dtype=float).copy()
-                value[:, 0] = build.data[initial_key]
-                soc.value = value
+    if build.temporal_assembly == "vectorized" and "soc" in build.variables:
+        soc = build.variables["soc"]
+        value = np.asarray(soc.value, dtype=float).copy()
+        value[:, 0] = build.data["storage_initial_soc"]
+        soc.value = value
     result: dict[str, np.ndarray] = {}
     for name, variable in _variables_by_name(build).items():
         if variable.value is None:

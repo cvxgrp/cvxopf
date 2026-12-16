@@ -13,7 +13,7 @@ from cvxopf.problem import (
     Load,
     NondispatchableUnit,
     OPFOptions,
-    StorageUnitIdeal,
+    Storage,
     build_opf_multistep,
 )
 
@@ -52,7 +52,7 @@ def test_frozen_scenario_materializes_one_build_ready_contract():
         isinstance(unit, NondispatchableUnit)
         for unit in scenario.nondispatchable
     )
-    assert all(isinstance(unit, StorageUnitIdeal) for unit in scenario.storage)
+    assert all(isinstance(unit, Storage) for unit in scenario.storage)
     assert scenario.hvdc == ()
     assert [unit.device_id for unit in scenario.loads] == list(
         scenario.df_load_p.columns

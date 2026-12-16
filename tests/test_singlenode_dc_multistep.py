@@ -9,7 +9,7 @@ import pytest
 
 from cvxopf.testcases import case9, make_singlenode_case
 from cvxopf.problem import (
-    build_opf, build_opf_multistep, OPFBuild, StorageUnitIdeal,
+    build_opf, build_opf_multistep, OPFBuild, Storage,
 )
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.results import extract_results
@@ -234,7 +234,7 @@ class TestSinglenodeDcFlatLoad:
 
 class TestSinglenodeDcMultistepStorage:
 
-    STORAGE = [StorageUnitIdeal(bus=1, apparent_power_rating=50.0,
+    STORAGE = [Storage(bus=1, apparent_power_rating=50.0,
                                 capacity=100.0, initial_soc=50.0,
                                 aging_weight=0.0)]
 

@@ -12,7 +12,7 @@ import pytest
 
 from cvxopf import (
     build_opf, build_opf_multistep, extract_results, OPFOptions,
-    StorageUnitIdeal, NondispatchableUnit, HVDCLink, Load,
+    Storage, NondispatchableUnit, HVDCLink, Load,
     audit_socp_relaxation, recover_socp_voltage,
 )
 from cvxopf.testcases import case9, case14
@@ -56,7 +56,7 @@ def test_public_single_and_t1_parity(factory):
 @pytest.mark.parametrize("terminal", ["equality", "shortfall", "soft"])
 def test_mixed_devices_series_delta_terminal_and_stepwise_parity(terminal):
     case = case9()
-    storage = StorageUnitIdeal(bus=5, apparent_power_rating=10, capacity=20,
+    storage = Storage(bus=5, apparent_power_rating=10, capacity=20,
                                initial_soc=12, terminal_soc=10, device_id="battery")
     storage = replace(storage, **({"terminal_cost": "quadratic", "terminal_weight": 3}
                                  if terminal == "soft" else {"terminal_constraint": terminal}))
@@ -117,7 +117,7 @@ def test_dc_loss_proxy_rejected_and_reactive_input_required():
 def test_unsolved_partial_and_failed_results_reuse_common_schema(assembly, monkeypatch):
     import cvxopf.socp_diagnostics as diagnostics
 
-    kwargs = dict(storage=[StorageUnitIdeal(bus=5, apparent_power_rating=10, capacity=20, initial_soc=12)],
+    kwargs = dict(storage=[Storage(bus=5, apparent_power_rating=10, capacity=20, initial_soc=12)],
                   loads=[Load(bus=5, p_load_mw=30, device_id="load", shedding_cost_per_mwh=1000)])
     build = (build_opf(case9(), formulation="socp", **kwargs) if assembly == "single"
              else multistep(case9(), temporal_assembly=assembly, **kwargs))

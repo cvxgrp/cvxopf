@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from cvxopf import (Load, NondispatchableUnit, NumericalPreparation, OPFOptions,
-                    StorageUnitIdeal, build_opf, build_opf_multistep, gen_from_matpower)
+                    Storage, build_opf, build_opf_multistep, gen_from_matpower)
 from cvxopf.testcases import case9
 from experiments.case118_tracy_2021 import e3
 from experiments.case118_tracy_2021.prepare import ROOT, digest
@@ -111,7 +111,7 @@ def case9_kwargs(T, formulation):
     return dict(case=case, T=T, formulation=formulation, delta=1., generators=generators,
         loads=loads, df_load_p=pd.DataFrame(scales[:, None] * [90., 100., 125.], columns=[u.device_id for u in loads]),
         df_load_q=pd.DataFrame(scales[:, None] * [30., 35., 50.], columns=[u.device_id for u in loads]),
-        storage=[StorageUnitIdeal(bus=9, apparent_power_rating=10., capacity=40., initial_soc=20.,
+        storage=[Storage(bus=9, apparent_power_rating=10., capacity=40., initial_soc=20.,
             terminal_soc=18., terminal_constraint="equality", aging_weight=.01, device_id="battery9")],
         nondispatchable=[NondispatchableUnit(bus=5, apparent_power_rating=25., p_available=0., device_id="nd5"),
                         NondispatchableUnit(bus=7, apparent_power_rating=15., p_available=1e-7, device_id="nd7")],

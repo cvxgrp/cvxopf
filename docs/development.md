@@ -118,8 +118,7 @@ src/cvxopf/           Core package
   generator.py        DispatchableGenerator component and MATPOWER conversion
   data.py             Input validation and time-series handling
   results.py          Result extraction and comparison utilities
-  storage.py          Storage component: data, injections, constraints, cost
-  storage_lossy.py    Lossy storage: split powers, efficiencies and self-discharge
+  storage.py          Storage injections, inverter limits, energy balance, cycling cost and losses
   nondispatchable.py  Renewable availability, injections and constraints
   hvdc.py             HVDC component and MATPOWER dcline conversion
   load.py             Fixed and explicitly sheddable load component

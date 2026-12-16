@@ -20,8 +20,7 @@ from cvxopf._component_adapters import (
     HVDCInputs, LoadInputs, NondispatchableInputs, component_requests,
 )
 from cvxopf.load import Load, loads_from_matpower
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 from cvxopf.nondispatchable import NondispatchableUnit
 from cvxopf.hvdc import HVDCLink
 
@@ -94,7 +93,7 @@ def _make_row_sum_matrix(rows: np.ndarray, cols: np.ndarray, nb: int) -> np.ndar
 def prepare_admittance_case(
     case: dict,
     options,
-    storage: list[StorageUnitIdeal] | None = None,
+    storage: list[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     hvdc: list[HVDCLink] | None = None,
@@ -108,7 +107,6 @@ def prepare_admittance_case(
     load_participates_when_empty: bool = False,
     nondispatchable_inputs: NondispatchableInputs | None = None,
     formulation: Formulation = "ac",
-    lossy_storage: list[StorageUnitLossy] | None = None,
 ) -> dict:
     """
     Validate, reindex, and extract all numpy data from a case dict.
@@ -203,7 +201,6 @@ def prepare_admittance_case(
         load_inputs=load_inputs,
         load_participates_when_empty=load_participates_when_empty,
         storage_units=storage or (),
-        lossy_storage_units=lossy_storage or (),
         nondispatchable_units=nondispatchable or (),
         nondispatchable_inputs=(
             None

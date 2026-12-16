@@ -4,22 +4,7 @@ from fractions import Fraction as F
 from hashlib import sha256
 from math import isqrt
 
-import cvxpy as cp
 import numpy as np
-from cvxpy.reductions.eval_params import EvalParams
-
-from cvxopf._component_adapter import (
-    ACNetworkState,
-    PreparationContext,
-    VectorizedContext,
-)
-from cvxopf._component_adapters import component_requests
-from cvxopf._component_assembly import (
-    aggregate_vectorized_contributions,
-    assemble_component_vectorized,
-    integrate_vectorized_stage_cost_rate,
-    prepare_components,
-)
 
 from ..az_certificate.run import raw
 from ..device_dual import cones
@@ -27,42 +12,9 @@ from .physical import representatives
 
 
 def native(a):
-    """Parameterize the previous native AC assembly by base, with no network."""
-    T, M = len(a.p), a.base
-    prep = PreparationContext(M, 1, {7: 0}, frozenset([7]), T, a.delta, True)
-    parts = prepare_components(component_requests("ac", **a.units()), "ac", prep)
-    ctx = VectorizedContext(
-        "ac",
-        T,
-        a.delta,
-        M,
-        prep.ext_to_int,
-        ACNetworkState(cp.Variable((1, T)), (), False),
-    )
-    model = aggregate_vectorized_contributions(
-        assemble_component_vectorized(parts, ctx)
-    ).model
-    assert not model.network_constraints and model.horizon.terminal_cost is None
-    assert not model.exact_boxes
-    cost = integrate_vectorized_stage_cost_rate(model.stage_cost_rate, a.delta)
-    exports = M * cp.hstack(
-        [cp.vec(x, order="F") for x in (model.injection.p_pu, model.injection.q_pu)]
-    )
-    z = cp.Variable(2 * T + 1)
-    graph = cp.Problem(
-        cp.Minimize(0),
-        [
-            *model.operating_constraints,
-            *model.horizon.constraints,
-            z[:-1] == exports,
-            cost <= z[-1],
-        ],
-    )
-    assert graph.is_dcp()
-    frozen, _ = EvalParams().apply(graph)
-    return cp.suppfunc(z, frozen.constraints), np.r_[
-        a.delta * np.array(a.p + a.q), -1.0
-    ]
+    """Build the same support graph as the original probes at the case base MVA."""
+    _, support, direction = cones.native(a, base=a.base)
+    return support, direction
 
 
 def extract(h, w):

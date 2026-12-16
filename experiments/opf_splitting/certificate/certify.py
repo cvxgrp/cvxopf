@@ -61,7 +61,8 @@ def admit(name):
         assert (dev.p_min_mw, dev.p_max_mw, dev.q_min_mvar, dev.q_max_mvar) == tuple(
             g[[9, 8, 4, 3]]
         )
-    assert not kw.get("lossy_storage") and not kw.get("coupling_constraints")
+    assert not any(unit.has_losses for unit in (kw.get("storage") or ()))
+    assert not kw.get("coupling_constraints")
     assert not kw["storage"][0].aging_weight < 0
     assert all(g.shedding_cost_per_mwh > 0 for g in kw["loads"])
     for root in (MAIN, PRICES):

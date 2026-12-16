@@ -12,7 +12,7 @@ from cvxopf import (
     DispatchableGenerator,
     Load,
     NondispatchableUnit,
-    StorageUnitIdeal,
+    Storage,
     build_opf,
     build_opf_multistep,
     extract_results,
@@ -312,7 +312,7 @@ def test_multistep_storage_nd_terminal_policy_and_load_aggregation():
     nd_profile = pd.DataFrame({"solar": [20.0, 0.0]})
 
     def solve(terminal):
-        storage = StorageUnitIdeal(
+        storage = Storage(
             1,
             40.0,
             capacity=40.0,

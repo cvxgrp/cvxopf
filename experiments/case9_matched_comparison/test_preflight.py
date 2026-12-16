@@ -96,7 +96,7 @@ def test_changed_binding_and_corrupt_published_artifact_stop_resume(tmp_path, sy
 def test_binding_covers_case9_execution_not_unrelated_code():
     names = {path.name for path in runner.bound_files()}
     assert {"case9.py", "case9_dcline.py", "hvdc.py", "pypower_side.py"} <= names
-    assert not {"case118.py", "storage_lossy.py", "test_preflight.py", "README.md"} & names
+    assert not {"case118.py", "storage.py", "test_preflight.py", "README.md"} & names
 
 
 @pytest.mark.parametrize(("supplied", "reason"), [

@@ -26,15 +26,14 @@ from contextlib import AbstractContextManager
 from copy import deepcopy
 from dataclasses import dataclass, field
 from numbers import Real
-from typing import Any, Callable, Literal
+from typing import Any, Callable, Literal, Sequence
 
 import numpy as np
 import pandas as pd
 import cvxpy as cp
 
 # Import storage and nondispatchable types for public API
-from cvxopf.storage import StorageUnitIdeal
-from cvxopf.storage_lossy import StorageUnitLossy
+from cvxopf.storage import Storage
 from cvxopf.nondispatchable import (
     NondispatchableUnit,
     _parse_nd_timeseries,
@@ -189,12 +188,9 @@ class OPFBuild:
         Vectorized multi-step uses one time-last cp.Variable.
 
         When storage is present:
-            b (real power, MW), b_q (reactive power, MVAr, AC only),
-            soc (state of charge, MWh)
-        When lossy storage is present:
-            ls_p_ch, ls_p_dis (charge/discharge power, MW, nonnegative),
-            ls_b_q (reactive power, MVAr, AC/SOCP only),
-            ls_soc (state of charge, MWh)
+            soc (all devices, MWh), b_q (all devices in AC/SOCP, MVAr).
+            Ideal units use b (signed MW). Units with losses use p_ch and p_dis
+            (nonnegative MW). extract_results returns b in full input order.
         When one or more loads are sheddable:
             load_shed_fraction (dimensionless interruption fractions)
 
@@ -225,9 +221,8 @@ class OPFBuild:
                  storage_aging_weight,
                  storage_terminal_soc, storage_terminal_constraint,
                  storage_terminal_cost, storage_terminal_weight
-        When lossy storage is present: n_ls, Cls, ls_bus, ls_device_ids,
-                 ls_device_id_is_explicit, ls_delta, ls_retention, and
-                 per-unit ls_* parameter arrays mirroring the device fields
+        For fleets with losses, storage_loss_indices identifies the split-power
+                 variables and storage_retention and efficiency arrays follow fleet order.
         Imported first-class loads always add: nload, nsheddable, Cload,
                  load_device_ids, load_bus_external, load_bus_internal,
                  load_has_reactive, load_is_sheddable,
@@ -581,8 +576,7 @@ def build_opf(
     *,
     formulation: str = "ac",
     options: OPFOptions | None = None,
-    storage: list[StorageUnitIdeal] | None = None,
-    lossy_storage: list[StorageUnitLossy] | None = None,
+    storage: Sequence[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     hvdc: list[HVDCLink] | None = None,
@@ -628,13 +622,9 @@ def build_opf(
         threshold to zero for construction and solving. True uses the caller's
         threshold. Sparse P/Q storage is independent. Unrelated concurrent
         CVXPY calls must run in separate processes because this setting is global.
-    storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance.
-    lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge. If None, none are modelled.
-        Supported only with the default numerical-preparation policy.
+    storage : sequence of Storage, optional
+        Batteries with optional charge/discharge efficiencies and monthly
+        self-discharge. Ideal and lossy units may be mixed in one sequence.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over the interval, is passed to every component's temporal
@@ -682,7 +672,7 @@ def build_opf(
     return _build_formulation(
         builders, formulation, options, "stepwise", ac_initialization, case=normalized_case,
         storage=storage, delta=delta, nondispatchable=nondispatchable,
-        hvdc=hvdc, lossy_storage=lossy_storage, generators=generators, loads=loads,
+        hvdc=hvdc, generators=generators, loads=loads,
     )
 
 
@@ -696,8 +686,7 @@ def build_opf_multistep(
     formulation: str = "ac",
     options: OPFOptions | None = None,
     coupling_constraints: list[cp.Constraint] | None = None,
-    storage: list[StorageUnitIdeal] | None = None,
-    lossy_storage: list[StorageUnitLossy] | None = None,
+    storage: Sequence[Storage] | None = None,
     delta: float = 1.0,
     nondispatchable: list[NondispatchableUnit] | None = None,
     df_nd: pd.DataFrame | None = None,
@@ -767,15 +756,9 @@ def build_opf_multistep(
     ac_initialization : {"default", "socp"}, optional
         For AC, "socp" solves a matched SOCP to seed IPOPT on each call to
         build.solve(). Requires no caller-supplied coupling constraints.
-    storage : list[StorageUnitIdeal] | None, optional
-        List of energy storage units. If None, no storage is modelled.
-        Each unit is a StorageUnitIdeal dataclass instance. Storage SoC
-        dynamics are automatically added as coupling constraints.
-    lossy_storage : list[StorageUnitLossy] | None, optional
-        Lossy storage units with separate charge/discharge powers,
-        efficiencies, and self-discharge; SoC dynamics are added
-        automatically. Supported only with the default
-        numerical-preparation policy.
+    storage : sequence of Storage, optional
+        Batteries with optional charge/discharge efficiencies and monthly
+        self-discharge. Each unit uses its corresponding state-of-charge dynamics.
     delta : float, optional
         Time step duration in hours (default 1.0). Integrates every stage-cost
         rate over each interval, is passed to every component's temporal
@@ -984,7 +967,7 @@ def build_opf_multistep(
         selected_builders, formulation, options, temporal_assembly, ac_initialization, case=normalized_case,
         df_P=df_P, df_Q=df_Q, T=T, coupling_constraints=coupling_constraints,
         storage=storage, delta=delta, nondispatchable=nondispatchable, df_nd=df_nd,
-        hvdc=hvdc, lossy_storage=lossy_storage, df_hvdc_min=df_hvdc_min, df_hvdc_max=df_hvdc_max,
+        hvdc=hvdc, df_hvdc_min=df_hvdc_min, df_hvdc_max=df_hvdc_max,
         generators=generators, loads=loads, load_inputs=load_inputs,
         load_participates_when_empty=explicit_load_mode, **vectorized_inputs,
     )

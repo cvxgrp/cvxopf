@@ -14,19 +14,18 @@ from cvxopf import (
     NumericalPreparation,
     OPFOptions,
     SimultaneousOperationError,
-    StorageUnitIdeal,
-    StorageUnitLossy,
+    Storage,
     audit_socp_relaxation,
     build_opf,
     build_opf_multistep,
     extract_results,
     gen_from_matpower,
 )
-from cvxopf import storage_lossy
+from cvxopf import storage
 from cvxopf.testcases import case9
 from cvxopf.network import make_ybus_matpower, reindex_case_to_consecutive
 
-SPLIT_ATOL = storage_lossy.SPLIT_TOLERANCE_MW
+SPLIT_ATOL = storage.SPLIT_TOLERANCE_MW
 ENERGY_ATOL = 1e-5  # MWh
 OBJ_RTOL = 1e-6
 BALANCE_ATOL = 1e-4  # MVA, reconstructed from voltage and original device inputs
@@ -62,7 +61,7 @@ def _unit(**fields):
         device_id="battery",
     )
     base.update(fields)
-    return StorageUnitLossy(**base)
+    return Storage(**base)
 
 
 def _load_frames(scales):
@@ -72,7 +71,7 @@ def _load_frames(scales):
     return df_P, df_Q
 
 
-def _check_ac_balance(results, scales, lossy, *, ideal=(), renewable=()):
+def _check_ac_balance(results, scales, batteries, *, renewable=()):
     """Independent complex nodal balance; never read model residuals."""
     case, _ = reindex_case_to_consecutive(case9())
     voltage = results["Vm"]*np.exp(1j*np.deg2rad(results["Va_deg"]))
@@ -80,7 +79,7 @@ def _check_ac_balance(results, scales, lossy, *, ideal=(), renewable=()):
     injection = -np.asarray(scales)[:, None]*(case["bus"][:, 2]+1j*case["bus"][:, 3])
     for k, gen in enumerate(case["gen"]):
         injection[:, int(gen[0])] += results["Pg"][:, k]+1j*results["Qg"][:, k]
-    for units, p_key, q_key in ((lossy, "ls_b", "ls_b_q"), (ideal, "b", "b_q"),
+    for units, p_key, q_key in ((batteries, "b", "b_q"),
                                 (renewable, "p_nd", "q_nd")):
         for k, unit in enumerate(units):
             injection[:, unit.bus-1] += results[p_key][:, k]+1j*results[q_key][:, k]
@@ -101,6 +100,30 @@ def _solve_multistep(formulation, scales, *, temporal_assembly="vectorized",
     return build, extract_results(build)
 
 
+def test_storage_routes_independent_losses_and_preserves_order():
+    def battery(device_id, **kwargs):
+        return Storage(5, 10, 40, 20, device_id=device_id, **kwargs)
+
+    units = [battery("charge", charge_efficiency=0.8), battery("default", aging_weight=0),
+             battery("leak", self_discharge_per_month=0.05),
+             battery("neutral", charge_efficiency=1, discharge_efficiency=1, self_discharge_per_month=0),
+             battery("discharge", discharge_efficiency=0.9)]
+    build = build_opf(case9(), formulation="singlenode_dc", storage=units)
+    data = build.data
+    np.testing.assert_array_equal(data["storage_device_ids"], [u.device_id for u in units])
+    np.testing.assert_array_equal(data["storage_loss_indices"], [0, 2, 4])
+    assert build.variables["p_ch"].shape == build.variables["p_dis"].shape == (3,)
+    np.testing.assert_allclose(data["storage_charge_efficiency"], [0.8, 1, 1, 1, 1])
+    np.testing.assert_allclose(data["storage_discharge_efficiency"], [1, 1, 1, 1, 0.9])
+    np.testing.assert_allclose(data["storage_self_discharge_per_month"], [0, 0, 0.05, 0, 0])
+
+
+def test_storage_rejects_duplicate_ids_in_a_mixed_list():
+    unit = Storage(5, 10, 40, 20, device_id="battery")
+    with pytest.raises(ValueError, match="duplicate device_id"):
+        build_opf(case9(), storage=[unit, replace(unit, charge_efficiency=0.9)])
+
+
 @pytest.mark.parametrize("formulation", ALL_FORMULATIONS)
 @pytest.mark.parametrize("assembly", ["single", "stepwise", "vectorized"])
 @pytest.mark.parametrize("fleet", ["absent", "empty", "lossy", "mixed"])
@@ -109,10 +132,9 @@ def test_explicit_disabled_policy_preserves_default_graph_and_schema(
 ):
     devices = {}
     if fleet != "absent":
-        devices["lossy_storage"] = [] if fleet == "empty" else [_unit()]
+        devices["storage"] = [] if fleet == "empty" else [_unit()]
     if fleet == "mixed":
-        devices["storage"] = [StorageUnitIdeal(bus=5, apparent_power_rating=10,
-                                              capacity=40, initial_soc=20)]
+        devices["storage"].append(Storage(5, 10, 40, 20))
     builds = []
     for options in ({}, {"options": OPFOptions(numerical_preparation=NumericalPreparation())}):
         if assembly == "single":
@@ -158,7 +180,7 @@ class TestValidation:
     def test_invalid_field_rejected(self, field, value):
         with pytest.raises(ValueError, match=field):
             build_opf(case9(), formulation="singlenode_dc",
-                      lossy_storage=[_unit(**{field: value})])
+                      storage=[_unit(**{field: value})])
 
     @pytest.mark.parametrize("formulation", CONVEX_FORMULATIONS)
     @pytest.mark.parametrize("assembly", ["single", "stepwise", "vectorized"])
@@ -168,11 +190,11 @@ class TestValidation:
         )
         with pytest.raises(ValueError, match="AC only"):
             if assembly == "single":
-                build_opf(case9(), formulation=formulation, lossy_storage=[_unit()], options=options)
+                build_opf(case9(), formulation=formulation, storage=[_unit()], options=options)
             else:
                 df_P, df_Q = _load_frames([1., 1.])
                 build_opf_multistep(case9(), df_P, df_Q, T=2, formulation=formulation,
-                                   temporal_assembly=assembly, lossy_storage=[_unit()],
+                                   temporal_assembly=assembly, storage=[_unit()],
                                    options=options)
 
 
@@ -189,38 +211,32 @@ class TestAlgebra:
         p_dis.value = p_ch.value.copy()
         price = np.array([u.aging_weight for u in units]).reshape(values.shape)
         expected = delta*np.sum(price*(p_ch.value+p_dis.value))
-        rate = storage_lossy.throughput_cost_rate(units, p_ch, p_dis)
+        rate = storage.cycling_cost_rate(
+            {"p_ch": price.ravel(), "p_dis": price.ravel()}, {"p_ch": p_ch, "p_dis": p_dis}
+        )
         np.testing.assert_array_equal((p_dis-p_ch).value, np.zeros(shape))
         assert expected > 0.
         assert delta*float(np.sum(rate.value)) == pytest.approx(expected, rel=1e-12)
 
-    @pytest.mark.parametrize("shape", [(2,), (2, 3)])
-    def test_device_terms_are_dcp(self, shape):
-        units = [_unit(), _unit(bus=6, device_id="b2")]
-        p_ch, p_dis, b_q = cp.Variable(shape), cp.Variable(shape), cp.Variable(shape)
-        soc = cp.Variable(shape)
-        constraints = storage_lossy.operating_constraints(units, p_ch, p_dis, soc, b_q)
-        assert all(constraint.is_dcp() for constraint in constraints)
-        assert storage_lossy.throughput_cost_rate(units, p_ch, p_dis).is_convex()
-
     def test_coupling_constraints_are_dcp(self):
         units = [_unit(terminal_soc=60.0, terminal_constraint="equality")]
         p_ch, p_dis, soc = cp.Variable((1, 3)), cp.Variable((1, 3)), cp.Variable((1, 4))
-        constraints = storage_lossy.vectorized_coupling_constraints(
-            units, p_ch, p_dis, soc, 0.5
+        constraints = storage.vectorized_coupling_constraints(
+            units, p_dis - p_ch, soc, 0.5, p_ch=p_ch, p_dis=p_dis
         )
         assert all(constraint.is_dcp() for constraint in constraints)
 
     def test_retention_is_monthly_rate_over_interval(self):
         build = build_opf(case9(), formulation="singlenode_dc", delta=0.5,
-                          lossy_storage=[_unit(self_discharge_per_month=0.04)])
-        np.testing.assert_allclose(build.data["ls_retention"],
+                          storage=[_unit(self_discharge_per_month=0.04)])
+        np.testing.assert_allclose(build.data["storage_retention"],
                                    [0.96 ** (0.5 / 730.0)])
 
     def test_operating_set_is_ideal_limit_on_net_power(self):
         units = [_unit()]
         p_ch, p_dis, soc = cp.Variable(1), cp.Variable(1), cp.Variable(1)
-        constraints = storage_lossy.operating_constraints(units, p_ch, p_dis, soc)
+        net = p_dis - p_ch
+        constraints = [p_ch >= 0, p_dis >= 0, *storage.dc_operating_constraints(units, net, soc)]
         soc.value = np.array([50.0])
         for charge, discharge, feasible in [(40.0, 0.0, True), (0.0, 40.0, True),
                                             (60.0, 30.0, True), (0.0, 41.0, False),
@@ -229,12 +245,11 @@ class TestAlgebra:
             assert all(bool(c.value()) for c in constraints) is feasible
 
     def test_exactness_perturbation_preserves_soc_and_reduces_throughput(self):
-        units = [_unit()]
         eta = 0.95 * 0.9
         p_ch, p_dis, eps = np.array([10.0]), np.array([8.0]), 1.0
-        before = storage_lossy._stored_energy_change(units, p_ch, p_dis, 1.0).value
-        after = storage_lossy._stored_energy_change(
-            units, p_ch - eps, p_dis - eta * eps, 1.0
+        before = storage.stored_energy_change(p_ch, p_dis, 0.95, 0.9, 1.0).value
+        after = storage.stored_energy_change(
+            p_ch - eps, p_dis - eta * eps, 0.95, 0.9, 1.0
         ).value
         np.testing.assert_allclose(after, before)
         reduction = (p_ch + p_dis) - ((p_ch - eps) + (p_dis - eta * eps))
@@ -252,27 +267,27 @@ SCALES = [0.6, 0.8, 1.2, 1.0]
 @pytest.mark.parametrize("delta", [1.0, 0.5])
 def test_energy_accounting_closes(formulation, delta):
     build, results = _solve_multistep(formulation, SCALES, delta=delta,
-                                      lossy_storage=[_unit()])
+                                      storage=[_unit()])
     assert build.prob.status == "optimal"
-    soc = results["ls_soc"]
-    previous = np.vstack([build.data["ls_initial_soc"][np.newaxis, :], soc[:-1]])
-    net_energy_in = delta * (results["ls_p_ch"] - results["ls_p_dis"])
+    soc = results["soc"]
+    previous = np.vstack([build.data["storage_initial_soc"][np.newaxis, :], soc[:-1]])
+    net_energy_in = delta * (results["p_ch"] - results["p_dis"])
     np.testing.assert_allclose(
         soc - previous,
-        net_energy_in - results["ls_conversion_loss"] - results["ls_self_discharge"],
+        net_energy_in - results["storage_conversion_loss"] - results["storage_self_discharge"],
         atol=ENERGY_ATOL,
     )
-    np.testing.assert_allclose(results["ls_b"], results["ls_p_dis"] - results["ls_p_ch"])
+    np.testing.assert_allclose(results["b"], results["p_dis"] - results["p_ch"])
 
 
 @pytest.mark.parametrize("formulation", CONVEX_FORMULATIONS)
 def test_stepwise_and_vectorized_agree(formulation):
     _, stepwise = _solve_multistep(formulation, SCALES, temporal_assembly="stepwise",
-                                   lossy_storage=[_unit()])
-    _, vectorized = _solve_multistep(formulation, SCALES, lossy_storage=[_unit()])
+                                   storage=[_unit()])
+    _, vectorized = _solve_multistep(formulation, SCALES, storage=[_unit()])
     np.testing.assert_allclose(stepwise["objective"], vectorized["objective"],
                                rtol=OBJ_RTOL)
-    np.testing.assert_allclose(stepwise["ls_soc"], vectorized["ls_soc"], atol=1e-4)
+    np.testing.assert_allclose(stepwise["soc"], vectorized["soc"], atol=1e-4)
 
 
 @pytest.mark.parametrize("formulation,prepared", [(f, False) for f in ALL_FORMULATIONS]
@@ -280,16 +295,19 @@ def test_stepwise_and_vectorized_agree(formulation):
 def test_lossless_parameters_reduce_to_ideal_storage(formulation, prepared):
     lossless = _unit(charge_efficiency=1.0, discharge_efficiency=1.0,
                      self_discharge_per_month=0.0)
-    ideal = StorageUnitIdeal(bus=5, apparent_power_rating=40.0, capacity=100.0,
+    ideal = Storage(bus=5, apparent_power_rating=40.0, capacity=100.0,
                              initial_soc=50.0, device_id="battery")
     options = OPFOptions(numerical_preparation=_base_preparation(formulation, prepared))
-    _, lossy_results = _solve_multistep(formulation, SCALES, lossy_storage=[lossless], options=options)
+    build, lossy_results = _solve_multistep(formulation, SCALES, storage=[lossless], options=options)
+    assert {"p_ch", "p_dis"}.isdisjoint(build.variables)
+    assert "storage_loss_indices" not in build.data
+    np.testing.assert_array_equal(lossy_results["storage_split"], 0.)
     _, ideal_results = _solve_multistep(formulation, SCALES, storage=[ideal], options=options)
     assert lossy_results["status"] == ideal_results["status"] == "optimal"
     np.testing.assert_allclose(lossy_results["objective"], ideal_results["objective"],
                                rtol=OBJ_RTOL)
     if not prepared:
-        np.testing.assert_allclose(lossy_results["ls_b"], ideal_results["b"], atol=1e-3)
+        np.testing.assert_allclose(lossy_results["b"], ideal_results["b"], atol=1e-3)
 
 
 @pytest.mark.parametrize("formulation", ALL_FORMULATIONS)
@@ -298,26 +316,26 @@ def test_no_split_operation_with_zero_cost_curtailment(formulation):
                                     apparent_power_rating=300.0, device_id="wind")
     df_nd = pd.DataFrame({"wind": [280.0, 250.0, 20.0, 0.0]})
     build, results = _solve_multistep(
-        formulation, SCALES, lossy_storage=[_unit()],
+        formulation, SCALES, storage=[_unit()],
         nondispatchable=[renewable], df_nd=df_nd,
     )
     assert build.prob.status == "optimal"
     assert np.max(results["curtailment"]) > 1.0  # curtailment headroom is used
-    assert np.max(results["ls_split"]) <= SPLIT_ATOL
+    assert np.max(results["storage_split"]) <= SPLIT_ATOL
 
 
 def test_terminal_policies_compose():
     hard = _unit(terminal_soc=70.0, terminal_constraint="equality")
-    _, results = _solve_multistep("lossy_dc", SCALES, lossy_storage=[hard])
-    np.testing.assert_allclose(results["ls_soc"][-1], [70.0], atol=1e-4)
-    np.testing.assert_allclose(results["ls_terminal_deviation"], [0.0], atol=1e-4)
+    _, results = _solve_multistep("lossy_dc", SCALES, storage=[hard])
+    np.testing.assert_allclose(results["soc"][-1], [70.0], atol=1e-4)
+    np.testing.assert_allclose(results["storage_terminal_deviation"], [0.0], atol=1e-4)
 
     soft = _unit(terminal_soc=70.0, terminal_cost="shortfall_linear",
                  terminal_weight=5.0)
-    build, results = _solve_multistep("lossy_dc", SCALES, lossy_storage=[soft])
-    assert "ls_terminal_cost" in build.expressions
-    expected = 5.0 * max(0.0, -results["ls_terminal_deviation"][0])
-    np.testing.assert_allclose(results["ls_terminal_cost"], expected, atol=1e-4)
+    build, results = _solve_multistep("lossy_dc", SCALES, storage=[soft])
+    assert "storage_terminal_cost" in build.expressions
+    expected = 5.0 * max(0.0, -results["storage_terminal_deviation"][0])
+    np.testing.assert_allclose(results["storage_terminal_cost"], expected, atol=1e-4)
 
 
 @pytest.mark.parametrize("formulation,assembly,prepared", FLEET_PREPARATIONS)
@@ -335,7 +353,7 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
                                     apparent_power_rating=300, device_id="wind")
     available = np.array([280., 250., 20., 0.])
     delta = 0.5
-    devices = dict(lossy_storage=units, nondispatchable=[renewable],
+    devices = dict(storage=units, nondispatchable=[renewable],
                    df_nd=pd.DataFrame({"wind": available}))
     build, results = _solve_multistep(
         formulation, SCALES, temporal_assembly=assembly, delta=delta,
@@ -343,8 +361,8 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
         **devices,
     )
     assert build.prob.status == "optimal"
-    np.testing.assert_array_equal(results["ls_device_ids"], ["zeta", "alpha"])
-    charge, discharge, soc = (results[key] for key in ("ls_p_ch", "ls_p_dis", "ls_soc"))
+    np.testing.assert_array_equal(results["storage_device_ids"], ["zeta", "alpha"])
+    charge, discharge, soc = (results[key] for key in ("p_ch", "p_dis", "soc"))
     assert charge.shape == discharge.shape == soc.shape == (4, 2)
     assert charge.min() >= -1e-5 and discharge.min() >= -1e-5
     previous = np.array([u.initial_soc for u in units])
@@ -362,20 +380,20 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
         conversion.append(loss)
         leakage.append(self_discharge)
         previous = soc[t]
-    np.testing.assert_allclose(results["ls_conversion_loss"], conversion, atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["ls_self_discharge"], leakage, atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["ls_b"], discharge-charge, atol=1e-7)
+    np.testing.assert_allclose(results["storage_conversion_loss"], conversion, atol=ENERGY_ATOL)
+    np.testing.assert_allclose(results["storage_self_discharge"], leakage, atol=ENERGY_ATOL)
+    np.testing.assert_allclose(results["b"], discharge-charge, atol=1e-7)
     assert np.all(soc >= -ENERGY_ATOL)
     assert np.all(soc <= np.array([u.capacity for u in units]) + ENERGY_ATOL)
-    capability = abs(results["ls_b"])
+    capability = abs(results["b"])
     if formulation in {"ac", "socp"}:
-        capability = np.hypot(results["ls_b"], results["ls_b_q"])
+        capability = np.hypot(results["b"], results["b_q"])
     assert np.all(capability <= np.array([u.apparent_power_rating for u in units]) + 1e-5)
     np.testing.assert_allclose(soc[-1, 1], 70, atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["ls_terminal_deviation"], soc[-1]-[30, 70], atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["ls_terminal_cost"], 5*max(30-soc[-1, 0], 0), atol=1e-4)
+    np.testing.assert_allclose(results["storage_terminal_deviation"], soc[-1]-[30, 70], atol=ENERGY_ATOL)
+    np.testing.assert_allclose(results["storage_terminal_cost"], 5*max(30-soc[-1, 0], 0), atol=1e-4)
     expected_cost = delta * np.sum((charge+discharge)*[u.aging_weight for u in units])
-    np.testing.assert_allclose(results["ls_cost"], expected_cost, atol=1e-5)
+    np.testing.assert_allclose(results["storage_cost"], expected_cost, atol=1e-5)
     # Case9 uses quadratic generation costs; reconstruct in physical MW,
     # integrating stage rates once, with the terminal cost outside the integral.
     coefficients = case9()["gencost"][:, 4:7]
@@ -386,7 +404,7 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
                     )
                     if formulation == "lossy_dc" else 0.)
     assert results["objective"] == pytest.approx(
-        delta*generation + expected_cost + results["ls_terminal_cost"] + network_cost,
+        delta*generation + expected_cost + results["storage_terminal_cost"] + network_cost,
         abs=1e-5,
     )
     if prepared:
@@ -394,7 +412,7 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
             formulation, SCALES, temporal_assembly=assembly, delta=delta, **devices
         )
         assert results["objective"] == pytest.approx(baseline.prob.value, rel=OBJ_RTOL)
-    assert np.max(results["ls_split"]) <= SPLIT_ATOL
+    assert np.max(results["storage_split"]) <= SPLIT_ATOL
     assert results["curtailment"].max() > 1
     np.testing.assert_allclose(results["curtailment"][:, 0], available-results["p_nd"][:, 0], atol=1e-5)
     # Both renewable-rich and renewable-poor intervals participate in storage use.
@@ -408,36 +426,38 @@ def test_heterogeneous_fleet_with_renewables(formulation, assembly, prepared):
 
 @pytest.mark.parametrize("formulation,assembly,prepared", FLEET_PREPARATIONS)
 def test_solved_mixed_ideal_and_lossy_fleet(formulation, assembly, prepared):
-    ideal = StorageUnitIdeal(bus=5, apparent_power_rating=40, capacity=100,
-                             initial_soc=50, terminal_soc=45,
-                             terminal_constraint="equality", device_id="ideal")
-    lossy = _unit(bus=6, initial_soc=35, terminal_soc=40,
-                  terminal_constraint="equality", device_id="lossy")
+    ideal = Storage(bus=5, apparent_power_rating=40, capacity=100, initial_soc=50,
+                    terminal_soc=45, terminal_constraint="equality", device_id="ideal")
+    lossy = Storage(bus=6, apparent_power_rating=40, capacity=100, initial_soc=35,
+                    charge_efficiency=0.95, discharge_efficiency=0.9, self_discharge_per_month=0.01,
+                    terminal_soc=40, terminal_constraint="equality", device_id="lossy")
     delta = 0.5
     build, results = _solve_multistep(
         formulation, SCALES, temporal_assembly=assembly, delta=delta,
-        storage=[ideal], lossy_storage=[lossy],
+        storage=[lossy, ideal],
         options=OPFOptions(numerical_preparation=_base_preparation(formulation, prepared)),
     )
     assert build.prob.status == "optimal"
-    np.testing.assert_array_equal(results["storage_device_ids"], ["ideal"])
-    np.testing.assert_array_equal(results["ls_device_ids"], ["lossy"])
-    for key in ("b", "soc", "ls_b", "ls_soc", "ls_p_ch", "ls_p_dis"):
-        assert results[key].shape == (4, 1)
-    previous_ideal = np.vstack([[50.], results["soc"][:-1]])
-    previous_lossy = np.vstack([[35.], results["ls_soc"][:-1]])
-    np.testing.assert_allclose(results["soc"], previous_ideal-delta*results["b"], atol=ENERGY_ATOL)
-    expected = (1-lossy.self_discharge_per_month)**(delta/730)*previous_lossy + delta*(
-        lossy.charge_efficiency*results["ls_p_ch"]-results["ls_p_dis"]/lossy.discharge_efficiency
+    np.testing.assert_array_equal(results["storage_device_ids"], ["lossy", "ideal"])
+    for key in ("b", "soc", "p_ch", "p_dis", "storage_self_discharge", "storage_conversion_loss"):
+        assert results[key].shape == (4, 2)
+    power, soc, charge, discharge = (results[k] for k in ("b", "soc", "p_ch", "p_dis"))
+    previous = np.vstack([[35., 50.], soc[:-1]])
+    np.testing.assert_allclose(power, discharge - charge, atol=ENERGY_ATOL)
+    np.testing.assert_allclose(soc[:, 1], previous[:, 1] - delta * power[:, 1], atol=ENERGY_ATOL)
+    expected = (1-lossy.self_discharge_per_month)**(delta/730)*previous[:, 0] + delta*(
+        lossy.charge_efficiency*charge[:, 0] - discharge[:, 0]/lossy.discharge_efficiency
     )
-    np.testing.assert_allclose(results["ls_soc"], expected, atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["soc"][-1], [45.], atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["ls_soc"][-1], [40.], atol=ENERGY_ATOL)
-    np.testing.assert_allclose(results["storage_cost"], delta*ideal.aging_weight*np.abs(results["b"]).sum(), atol=1e-5)
-    np.testing.assert_allclose(results["ls_cost"], delta*lossy.aging_weight*(results["ls_p_ch"]+results["ls_p_dis"]).sum(), atol=1e-5)
-    assert results["ls_split"].max() <= SPLIT_ATOL
+    np.testing.assert_allclose(soc[:, 0], expected, atol=ENERGY_ATOL)
+    np.testing.assert_allclose(soc[-1], [40., 45.], atol=ENERGY_ATOL)
+    np.testing.assert_array_equal(results["storage_self_discharge"][:, 1], 0.)
+    np.testing.assert_array_equal(results["storage_conversion_loss"][:, 1], 0.)
+    expected_cost = delta * (ideal.aging_weight * np.abs(power[:, 1]).sum()
+                             + lossy.aging_weight * (charge[:, 0] + discharge[:, 0]).sum())
+    np.testing.assert_allclose(results["storage_cost"], expected_cost, atol=1e-5)
+    assert results["storage_split"].max() <= SPLIT_ATOL
     if formulation == "ac":
-        _check_ac_balance(results, SCALES, [lossy], ideal=[ideal])
+        _check_ac_balance(results, SCALES, [lossy, ideal])
     if formulation == "socp":
         audit = audit_socp_relaxation(build, results)
         assert audit["complete"] and audit["feasible"], audit["residuals"]
@@ -458,7 +478,7 @@ def test_split_operation_without_curtailment_headroom(prepared):
     with no mode constraint, circulation is bounded only by the net rating.
     """
     full = _unit(initial_soc=100.0, self_discharge_per_month=0.0)
-    build = build_opf(case9(), formulation="singlenode_dc", lossy_storage=[full],
+    build = build_opf(case9(), formulation="singlenode_dc", storage=[full],
                       options=OPFOptions(numerical_preparation=_base_preparation("singlenode_dc", prepared)),
                       loads=[Load(bus=5, p_load_mw=28.0, device_id="demand")])
     build.solve()
@@ -466,8 +486,8 @@ def test_split_operation_without_curtailment_headroom(prepared):
         extract_results(build)
     results = caught.value.results
     assert build.prob.status == "optimal"
-    assert results["ls_split"][0] > 1.0
-    np.testing.assert_allclose(results["ls_b"], [-2.0], atol=1e-4)
+    assert results["storage_split"][0] > 1.0
+    np.testing.assert_allclose(results["b"], [-2.0], atol=1e-4)
 
 
 @pytest.mark.parametrize("assembly,component_first", [("single", False), ("stepwise", False),
@@ -483,12 +503,12 @@ def test_cost_coordinates_retain_split_operation_exception(assembly, component_f
     full = _unit(initial_soc=100., self_discharge_per_month=0.)
     policy = NumericalPreparation(normalize_device_limits=True, exact_fixed_boxes=True,
         cost_coordinates=True, objective_assembly="component_first" if component_first else "hourly")
-    kwargs = dict(formulation="ac", lossy_storage=[full], generators=generators,
+    kwargs = dict(formulation="ac", storage=[full], generators=generators,
         loads=[Load(bus=5, p_load_mw=28., device_id="demand")],
         options=OPFOptions(numerical_preparation=policy))
     build = (build_opf(case, **kwargs) if assembly == "single" else
              build_opf_multistep(case, T=1, temporal_assembly=assembly, **kwargs))
-    reactive = build.variables["ls_b_q"]
+    reactive = build.variables["b_q"]
     reactive = reactive if isinstance(reactive, list) else [reactive]
     build.prob = cp.Problem(build.prob.objective,
                            [*build.prob.constraints, *(q == 0. for q in reactive)])
@@ -498,28 +518,28 @@ def test_cost_coordinates_retain_split_operation_exception(assembly, component_f
         extract_results(build)
     result = caught.value.results
     assert build.prob.status == "optimal"
-    assert result["ls_split"].max() > SPLIT_ATOL
-    np.testing.assert_allclose(result["ls_b"], result["ls_p_dis"]-result["ls_p_ch"])
-    expected = (result["ls_p_ch"]+result["ls_p_dis"]).sum()*full.aging_weight
-    assert result["ls_cost"] == pytest.approx(expected)
+    assert result["storage_split"].max() > SPLIT_ATOL
+    np.testing.assert_allclose(result["b"], result["p_dis"]-result["p_ch"])
+    expected = (result["p_ch"]+result["p_dis"]).sum()*full.aging_weight
+    assert result["storage_cost"] == pytest.approx(expected)
     assert build.preparation_evidence.checks["cost_accounting"]["linear_throughput_physical_cost"] == pytest.approx(expected)
 
 
 class TestSimultaneousOperationCheck:
     def _results(self, split):
-        return {"ls_split": np.asarray(split), "ls_device_ids": np.array(["a", "b"])}
+        return {"storage_split": np.asarray(split), "storage_device_ids": np.array(["a", "b"])}
 
     def test_at_or_below_tolerance_passes(self):
-        storage_lossy._check_simultaneous_operation(
+        storage._check_simultaneous_operation(
             self._results([[0.0, SPLIT_ATOL], [1e-7, 0.0]])
         )
-        storage_lossy._check_simultaneous_operation({"ls_split": None})
+        storage._check_simultaneous_operation({"storage_split": None})
 
     def test_above_tolerance_raises_with_location_and_results(self):
         results = self._results([[0.0, 0.0], [0.5, 2e-3]])
         with pytest.raises(SimultaneousOperationError,
                            match=r"2 unit-interval.*'a' at interval 1") as caught:
-            storage_lossy._check_simultaneous_operation(results)
+            storage._check_simultaneous_operation(results)
         assert caught.value.results is results
 
 
@@ -529,9 +549,9 @@ class TestSimultaneousOperationCheck:
 
 def test_absent_when_not_configured():
     build = build_opf(case9(), formulation="lossy_dc")
-    assert "n_ls" not in build.data
+    assert "ns" not in build.data
     build.solve()
-    assert not any(key.startswith("ls_") for key in extract_results(build))
+    assert {"b", "soc", "p_ch", "p_dis", "storage_cost"}.isdisjoint(extract_results(build))
 
 
 @pytest.mark.parametrize("formulation, reactive", [
@@ -540,12 +560,12 @@ def test_absent_when_not_configured():
 def test_unsolved_schema(formulation, reactive):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
-        build = build_opf(case9(), formulation=formulation, lossy_storage=[_unit()])
+        build = build_opf(case9(), formulation=formulation, storage=[_unit()])
     results = extract_results(build)
-    assert ("ls_b_q" in build.variables) is reactive
-    assert results["ls_split"] is None and results["ls_soc"] is None
-    assert np.isnan(results["ls_cost"])
-    assert list(results["ls_device_ids"]) == ["battery"]
+    assert ("b_q" in build.variables) is reactive
+    assert results["storage_split"] is None and results["soc"] is None
+    assert np.isnan(results["storage_cost"])
+    assert list(results["storage_device_ids"]) == ["battery"]
 
 
 # ---------------------------------------------------------------------------
@@ -553,22 +573,22 @@ def test_unsolved_schema(formulation, reactive):
 # ---------------------------------------------------------------------------
 
 def test_ac_single_step_solves_without_split_operation():
-    build = build_opf(case9(), formulation="ac", lossy_storage=[_unit()])
+    build = build_opf(case9(), formulation="ac", storage=[_unit()])
     build.solve()
     results = extract_results(build)
     assert build.prob.status == "optimal"
-    assert np.max(results["ls_split"]) <= SPLIT_ATOL
-    apparent = results["ls_b"] ** 2 + results["ls_b_q"] ** 2
+    assert np.max(results["storage_split"]) <= SPLIT_ATOL
+    apparent = results["b"] ** 2 + results["b_q"] ** 2
     assert np.all(apparent <= 40.0 ** 2 + 1e-4)
 
 
 def test_solved_socp_lossy_injection_is_included_in_public_audit():
     """Regression for the omitted roughly 40 MW Case9 injection."""
-    build = build_opf(case9(), formulation="socp", lossy_storage=[_unit()])
+    build = build_opf(case9(), formulation="socp", storage=[_unit()])
     build.solve()
     results = extract_results(build)
-    assert build.prob.status == "optimal" and results["ls_b"][0] > 1
+    assert build.prob.status == "optimal" and results["b"][0] > 1
     report = audit_socp_relaxation(build)
     assert report["available"] and report["complete"] and report["feasible"]
-    for key in ("p_balance", "q_balance", "lossy_storage_transition"):
+    for key in ("p_balance", "q_balance", "storage_transition"):
         assert report["residuals"][key]["passed"]

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from cvxopf import HVDCLink, NondispatchableUnit, StorageUnitIdeal
+from cvxopf import HVDCLink, NondispatchableUnit, Storage
 from cvxopf.problem import build_opf, build_opf_multistep
 from cvxopf.results import extract_results
 from cvxopf.testcases import case9
@@ -168,7 +168,7 @@ BASELINE = {
 
 
 def _components():
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=7,
         apparent_power_rating=20.0,
         capacity=40.0,

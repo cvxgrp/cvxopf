@@ -12,7 +12,7 @@ Usage:
 
 import pandas as pd
 
-from cvxopf.problem import StorageUnitIdeal, build_opf_multistep
+from cvxopf.problem import Storage, build_opf_multistep
 from cvxopf.results import extract_results
 from cvxopf.testcases import case9
 
@@ -50,7 +50,7 @@ def main():
         print("-" * 57)
         reactive_load = df_Q if formulation == "ac" else None
         for name, policy in policies.items():
-            unit = StorageUnitIdeal(
+            unit = Storage(
                 bus=5,
                 apparent_power_rating=50.0,
                 capacity=100.0,

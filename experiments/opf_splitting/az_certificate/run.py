@@ -78,7 +78,7 @@ def identity(a):
     ]
     source += [LAB / "certificate" / k for k in ("az_gram.py", "arizona.py")]
     source += list((ROOT / "experiments/gridsfm_arizona").glob("*.py"))
-    source += [ROOT / "src/cvxopf" / k for k in ("network.py", "storage_lossy.py")]
+    source += [ROOT / "src/cvxopf" / k for k in ("network.py", "storage.py")]
     folder = a.study.root / a.arm
     return dict(
         name=a.name,

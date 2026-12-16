@@ -28,13 +28,10 @@ Storage terminal-policy results (all formulations, when configured):
     storage_terminal_deviation (signed, MWh; negative means shortfall)
     storage_terminal_cost (scalar, soft terminal policies only)
 
-Lossy storage results (all formulations, when ``"n_ls"`` is in build data):
-    ls_p_ch, ls_p_dis (MW), ls_b (net injection, MW), ls_b_q (AC/SOCP, MVAr),
-    ls_soc (post-step, MWh), ls_cost (integrated throughput cost),
-    ls_conversion_loss and ls_self_discharge (MWh per interval), and
-    ls_split = min(ls_p_ch, ls_p_dis) (MW, simultaneous-operation diagnostic;
-    extract_results raises SimultaneousOperationError above 1e-3 MW);
-    ls_terminal_deviation and ls_terminal_cost when a terminal policy is set.
+Storage results use input order for every fleet. Charge and discharge (p_ch,
+p_dis) and net injections (b, b_q) are in MW/MVAr. Post-step soc,
+storage_conversion_loss and storage_self_discharge are in MWh.
+storage_split is min(p_ch, p_dis) in MW.
 
 First-class load results (when ``"nload"`` is present in build data):
     p_load, q_load, p_load_served (MW/MVAr device arrays)
@@ -61,12 +58,11 @@ from cvxopf._temporal_assembly import ResultProjectionSpec, supports_reactive_po
 from cvxopf.hvdc import _loss_values
 from cvxopf.nondispatchable import _curtailment_values
 from cvxopf.problem import OPFBuild
-from cvxopf.storage import _terminal_deviation_values
-from cvxopf.storage_lossy import (
+from cvxopf.storage import (
+    _terminal_deviation_values,
     _check_simultaneous_operation,
     _conversion_loss_values,
     _self_discharge_values,
-    _split_operation_values,
 )
 
 
@@ -191,34 +187,17 @@ def _initialize_results(build: OPFBuild) -> dict[str, Any]:
         results["storage_device_id_is_explicit"] = np.asarray(
             build.data["storage_device_id_is_explicit"], dtype=bool
         ).copy()
-        results["b"] = None
+        for key in ("b", "soc", "p_ch", "p_dis", "storage_conversion_loss",
+                    "storage_self_discharge", "storage_split"):
+            results[key] = None
         if "b_q" in build.variables:
             results["b_q"] = None
-        results["soc"] = None
         results["storage_cost"] = float("nan")
         targets = build.data["storage_terminal_soc"]
         if np.any(np.isfinite(targets)):
             results["storage_terminal_deviation"] = None
         if "storage_terminal_cost" in build.expressions:
             results["storage_terminal_cost"] = float("nan")
-
-    if "n_ls" in build.data:
-        results["ls_device_ids"] = np.asarray(
-            build.data["ls_device_ids"], dtype=object
-        ).copy()
-        results["ls_device_id_is_explicit"] = np.asarray(
-            build.data["ls_device_id_is_explicit"], dtype=bool
-        ).copy()
-        for key in ("ls_p_ch", "ls_p_dis", "ls_b", "ls_soc",
-                    "ls_conversion_loss", "ls_self_discharge", "ls_split"):
-            results[key] = None
-        if "ls_b_q" in build.variables:
-            results["ls_b_q"] = None
-        results["ls_cost"] = float("nan")
-        if np.any(np.isfinite(build.data["ls_terminal_soc"])):
-            results["ls_terminal_deviation"] = None
-        if "ls_terminal_cost" in build.expressions:
-            results["ls_terminal_cost"] = float("nan")
 
     if "nnd" in build.data:
         results["p_nd"] = None
@@ -277,7 +256,7 @@ def _add_storage_results(results: dict[str, Any], build: OPFBuild) -> None:
     """Add storage-owned variables and modeled cost to a result dictionary."""
     if "ns" not in build.data:
         return
-    results["b"] = _variable_values(build, "b")
+    signed = _variable_values(build, "b") if "b" in build.variables else None
     if "b_q" in build.variables:
         results["b_q"] = _variable_values(build, "b_q")
     results["soc"] = _variable_values(build, "soc")
@@ -296,44 +275,43 @@ def _add_storage_results(results: dict[str, Any], build: OPFBuild) -> None:
             build, "storage_terminal_cost"
         )
 
-
-def _add_lossy_storage_results(results: dict[str, Any], build: OPFBuild) -> None:
-    """Add lossy-storage variables, device-owned losses, and diagnostics."""
-    if "n_ls" not in build.data:
+    soc = results["soc"]
+    if soc is None:
         return
     data = build.data
-    if "ls_b_q" in build.variables:
-        results["ls_b_q"] = _variable_values(build, "ls_b_q")
-    results["ls_cost"] = _solved_expression_value(build, "ls_cost")
-    if "ls_terminal_cost" in build.expressions:
-        results["ls_terminal_cost"] = _solved_expression_value(
-            build, "ls_terminal_cost"
-        )
-    p_ch = _variable_values(build, "ls_p_ch")
-    p_dis = _variable_values(build, "ls_p_dis")
-    soc = _variable_values(build, "ls_soc")
-    if p_ch is None or p_dis is None or soc is None:
+    indices = data.get("storage_loss_indices")
+    if indices is None:
+        if signed is None:
+            return
+        results["b"] = signed
+        results["p_ch"] = np.maximum(-signed, 0)
+        results["p_dis"] = np.maximum(signed, 0)
+        zero = np.broadcast_to(0., signed.shape)
+        results.update(storage_conversion_loss=zero, storage_self_discharge=zero, storage_split=zero)
         return
-    results["ls_p_ch"] = p_ch
-    results["ls_p_dis"] = p_dis
-    results["ls_soc"] = soc
-    results["ls_b"] = p_dis - p_ch
-    results["ls_conversion_loss"] = _conversion_loss_values(
-        p_ch,
-        p_dis,
-        data["ls_charge_efficiency"],
-        data["ls_discharge_efficiency"],
-        data["ls_delta"],
+
+    charge = _variable_values(build, "p_ch")
+    discharge = _variable_values(build, "p_dis")
+    if charge is None or discharge is None:
+        return
+    ideal = data["storage_ideal_indices"]
+    if ideal.size:
+        if signed is None:
+            return
+        full_charge, full_discharge = np.empty(soc.shape), np.empty(soc.shape)
+        full_charge[..., ideal], full_discharge[..., ideal] = np.maximum(-signed, 0), np.maximum(signed, 0)
+        full_charge[..., indices], full_discharge[..., indices] = charge, discharge
+        charge, discharge = full_charge, full_discharge
+    results["p_ch"], results["p_dis"] = charge, discharge
+    results["b"] = discharge - charge
+    results["storage_conversion_loss"] = _conversion_loss_values(
+        charge, discharge, data["storage_charge_efficiency"],
+        data["storage_discharge_efficiency"], data["storage_delta"],
     )
-    results["ls_self_discharge"] = _self_discharge_values(
-        data["ls_initial_soc"], soc, data["ls_retention"]
+    results["storage_self_discharge"] = _self_discharge_values(
+        data["storage_initial_soc"], soc, data["storage_retention"]
     )
-    results["ls_split"] = _split_operation_values(p_ch, p_dis)
-    if "ls_terminal_deviation" in results:
-        terminal_soc = soc[-1] if "T" in data else soc
-        results["ls_terminal_deviation"] = _terminal_deviation_values(
-            data["ls_terminal_soc"], terminal_soc
-        )
+    results["storage_split"] = np.minimum(charge, discharge)
 
 
 def _add_nd_results(results: dict[str, Any], build: OPFBuild) -> None:
@@ -399,7 +377,6 @@ def _add_load_results(results: dict[str, Any], build: OPFBuild) -> None:
 def _add_device_results(results: dict[str, Any], build: OPFBuild) -> None:
     """Add every optional device's reported values."""
     _add_storage_results(results, build)
-    _add_lossy_storage_results(results, build)
     _add_nd_results(results, build)
     _add_hvdc_results(results, build)
     _add_load_results(results, build)
@@ -557,7 +534,8 @@ def extract_results(build: OPFBuild) -> dict[str, Any]:
             f"extract_results: unknown formulation '{build.formulation}'. "
             f"Supported: 'ac', 'lossy_dc', 'singlenode_dc'."
         )
-    _check_simultaneous_operation(results)
+    if "storage_loss_indices" in build.data:
+        _check_simultaneous_operation(results)
     return results
 
 

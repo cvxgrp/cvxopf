@@ -1,29 +1,8 @@
-"""
-Energy storage system model for AC-OPF and DC-OPF.
-
-This module contains the StorageUnitIdeal dataclass and validation/helpers
-for integrating lossless energy storage devices into OPF problems.
-
-Storage devices are bus-connected inverters with:
-- Real and reactive power variables (AC) or real power only (DC)
-- State-of-charge dynamics with initial condition
-- Apparent power operating set (circle in P-Q plane for AC; real power bound for DC)
-- L1 aging penalty on real power cycling in the objective
-
-Import chain:
-  storage.py  →  cvxpy, numpy, stdlib (no cvxopf imports)
-  problem.py  →  storage.py   (imports StorageUnitIdeal, re-exports for public API)
-  ac_problem.py → storage.py  (imports StorageUnitIdeal, _validate_storage,
-                              _make_storage_incidence_matrix)
-  dc_problem.py → storage.py  (imports StorageUnitIdeal, _validate_storage,
-                              _make_storage_incidence_matrix)
-
-No circularity.
-"""
+"""Battery injections, inverter limits, energy dynamics, cycling costs and loss reporting."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 import cvxpy as cp
@@ -34,14 +13,14 @@ import cvxpy as cp
 # ---------------------------------------------------------------------------
 
 @dataclass
-class StorageUnitIdeal:
+class Storage:
     """
-    Parameters for a single lossless (ideal) energy storage device.
+    Parameters for one energy storage device passed through `storage=`.
 
     The operating set is a circle in real-reactive power space (AC) or
-    a symmetric real power bound (DC). Charge and discharge efficiency
-    are assumed to be 1.0. For lossy storage, see StorageUnitLossy in
-    storage_lossy.py.
+    a symmetric real power bound (DC). Unit efficiencies and zero
+    self-discharge use the ideal signed-power model. A conversion or
+    self-discharge loss selects separate charge and discharge powers.
 
     The time step duration delta is a property of the problem's time
     discretisation, not of the storage device. Pass it via the delta=
@@ -63,13 +42,20 @@ class StorageUnitIdeal:
     initial_soc : float
         Initial state of charge q_start (MWh). Must satisfy
         0 <= initial_soc <= capacity.
+    charge_efficiency, discharge_efficiency : float, optional
+        Fraction of charging power stored and fraction of withdrawn power
+        delivered to the grid, respectively. Each is in (0, 1] and defaults to 1.
+    self_discharge_per_month : float, optional
+        Fraction of stored energy lost per 730-hour month, in [0, 1).
+        Defaults to zero.
     aging_weight : float
         Weight lambda on the L1 battery cycling penalty in the objective:
             delta * lambda * sum_t |b_t|
         Penalises real power cycling to extend battery lifetime.
         Reactive power is not penalised.
         Units are objective units/MWh of one-way throughput.
-        Default 1e-2. Set to 0.0 for zero-cost storage.
+        Default 1e-2. Ideal storage permits zero. Lossy storage requires a
+        positive weight on the sum of charging and discharging powers.
         Reference: Nnorom et al., "Aging-Aware Battery Control via Convex
         Optimization," Optimization and Engineering, 27:1303-1326, 2026.
     terminal_soc : float | None
@@ -101,6 +87,9 @@ class StorageUnitIdeal:
     apparent_power_rating: float
     capacity:              float
     initial_soc:           float
+    charge_efficiency:     float = field(default=1.0, kw_only=True)
+    discharge_efficiency:  float = field(default=1.0, kw_only=True)
+    self_discharge_per_month: float = field(default=0.0, kw_only=True)
     aging_weight:          float = 1e-2
     terminal_soc:          float | None = None
     terminal_constraint:   str | None = None
@@ -108,21 +97,40 @@ class StorageUnitIdeal:
     terminal_weight:       float | None = None
     device_id:             str | None = None
 
+    @property
+    def has_losses(self) -> bool:
+        """Whether this device needs the split charge/discharge model."""
+        return (self.charge_efficiency != 1.0 or self.discharge_efficiency != 1.0
+                or self.self_discharge_per_month != 0.0)
+
 
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
+
+def _validate_device_ids(storage_units) -> None:
+    """Require unique, nonempty explicit identifiers in a storage fleet."""
+    explicit_ids: set[str] = set()
+    for i, unit in enumerate(storage_units):
+        if unit.device_id is None:
+            continue
+        if not isinstance(unit.device_id, str) or not unit.device_id.strip():
+            raise ValueError(f"Storage unit {i}: device_id must be a nonempty string when supplied")
+        if unit.device_id in explicit_ids:
+            raise ValueError(f"Storage unit {i}: duplicate device_id {unit.device_id!r}")
+        explicit_ids.add(unit.device_id)
+
 
 def _validate_storage(
     storage_units: list,
     ext_bus_ids: set,
 ) -> None:
     """
-    Validate a list of StorageUnitIdeal objects.
+    Validate the physical parameters shared by all storage devices.
 
     Parameters
     ----------
-    storage_units : list[StorageUnitIdeal]
+    storage_units : list[Storage]
     ext_bus_ids : set of int
         Set of valid external bus IDs from the case bus table.
 
@@ -142,24 +150,8 @@ def _validate_storage(
     if storage_units is None or len(storage_units) == 0:
         return
     
-    explicit_ids: set[str] = set()
+    _validate_device_ids(storage_units)
     for i, unit in enumerate(storage_units):
-        if unit.device_id is not None:
-            if (
-                not isinstance(unit.device_id, str)
-                or not unit.device_id.strip()
-            ):
-                raise ValueError(
-                    f"Storage unit {i}: device_id must be a nonempty string "
-                    "when supplied"
-                )
-            if unit.device_id in explicit_ids:
-                raise ValueError(
-                    f"Storage unit {i}: duplicate device_id "
-                    f"{unit.device_id!r}"
-                )
-            explicit_ids.add(unit.device_id)
-
         numeric_fields = {
             "apparent_power_rating": unit.apparent_power_rating,
             "capacity": unit.capacity,
@@ -199,6 +191,14 @@ def _validate_storage(
             raise ValueError(
                 f"Storage unit {i}: aging_weight must be >= 0, got {unit.aging_weight}"
             )
+
+        for name in ("charge_efficiency", "discharge_efficiency"):
+            if not 0 < getattr(unit, name) <= 1:
+                raise ValueError(f"Storage unit {i}: {name} must be in (0, 1]")
+        if not 0 <= unit.self_discharge_per_month < 1:
+            raise ValueError(f"Storage unit {i}: self_discharge_per_month must be in [0, 1)")
+        if unit.has_losses and unit.aging_weight <= 0:
+            raise ValueError(f"Storage unit {i}: aging_weight must be > 0 for lossy storage")
 
         valid_constraints = {None, "equality", "shortfall"}
         valid_costs = {
@@ -274,7 +274,7 @@ def _validate_storage(
 
 
 def _storage_device_identity(
-    storage_units: list[StorageUnitIdeal],
+    storage_units: list[Storage],
 ) -> tuple[np.ndarray, np.ndarray]:
     """Resolve aligned IDs and mark which identities were supplied explicitly.
 
@@ -331,7 +331,7 @@ def _make_storage_incidence_matrix(
 
     Parameters
     ----------
-    storage_units : list[StorageUnitIdeal]
+    storage_units : list[Storage]
     nb : int
         Number of buses (internal).
     ext_to_int : dict | None
@@ -356,41 +356,38 @@ def _make_storage_incidence_matrix(
     return Cs
 
 
+def _values(storage_units, field, dtype=float):
+    return np.asarray([getattr(unit, field) for unit in storage_units], dtype=dtype)
+
+
 def _storage_static_data(storage_units: list) -> dict:
-    """Vectorize static storage fields into numpy arrays."""
+    """Fleet-order parameter vectors. Unset numeric terminal targets become NaN."""
+    numeric = ("apparent_power_rating", "capacity", "initial_soc", "aging_weight",
+               "terminal_soc", "terminal_weight")
     return {
-        "storage_apparent_power_rating": np.array(
-            [unit.apparent_power_rating for unit in storage_units], dtype=float
-        ),
-        "storage_capacity": np.array(
-            [unit.capacity for unit in storage_units], dtype=float
-        ),
-        "storage_initial_soc": np.array(
-            [unit.initial_soc for unit in storage_units], dtype=float
-        ),
-        "storage_aging_weight": np.array(
-            [unit.aging_weight for unit in storage_units], dtype=float
-        ),
-        "storage_terminal_soc": np.array(
-            [
-                np.nan if unit.terminal_soc is None else unit.terminal_soc
-                for unit in storage_units
-            ],
-            dtype=float,
-        ),
-        "storage_terminal_constraint": np.array(
-            [unit.terminal_constraint for unit in storage_units], dtype=object
-        ),
-        "storage_terminal_cost": np.array(
-            [unit.terminal_cost for unit in storage_units], dtype=object
-        ),
-        "storage_terminal_weight": np.array(
-            [
-                np.nan if unit.terminal_weight is None else unit.terminal_weight
-                for unit in storage_units
-            ],
-            dtype=float,
-        ),
+        **{f"storage_{name}": _values(storage_units, name) for name in numeric},
+        "storage_terminal_constraint": _values(storage_units, "terminal_constraint", object),
+        "storage_terminal_cost": _values(storage_units, "terminal_cost", object),
+    }
+
+
+HOURS_PER_MONTH = 730.0
+
+
+def _loss_parameters(storage_units, delta):
+    """Prepare device coefficients once, only for fleets with physical losses."""
+    indices = [i for i, unit in enumerate(storage_units) if unit.has_losses]
+    if not indices:
+        return {}
+    fields = {
+        f"storage_{name}": _values(storage_units, name)
+        for name in ("charge_efficiency", "discharge_efficiency", "self_discharge_per_month")
+    }
+    return {
+        **fields,
+        "storage_loss_indices": np.asarray(indices),
+        "storage_ideal_indices": np.flatnonzero([not u.has_losses for u in storage_units]),
+        "storage_retention": (1 - fields["storage_self_discharge_per_month"]) ** (delta / HOURS_PER_MONTH),
     }
 
 
@@ -399,6 +396,7 @@ def _prepare_data(
     nb: int,
     ext_to_int: dict,
     ext_bus_ids: set,
+    delta: float = 1.0,
 ) -> dict:
     """Validate and prepare formulation-independent storage data."""
     _validate_storage(storage_units, ext_bus_ids)
@@ -415,34 +413,15 @@ def _prepare_data(
         ),
         "storage_device_ids": device_ids,
         "storage_device_id_is_explicit": device_id_is_explicit,
+        "storage_delta": delta,
         **_storage_static_data(storage_units),
+        **_loss_parameters(storage_units, delta),
     }
-
-
-def _build_metadata(prepared: dict) -> dict:
-    """Select storage-owned fields published through ``OPFBuild.data``."""
-    keys = (
-        "ns",
-        "Cs",
-        "storage_bus",
-        "storage_device_ids",
-        "storage_device_id_is_explicit",
-        "storage_apparent_power_rating",
-        "storage_capacity",
-        "storage_initial_soc",
-        "storage_delta",
-        "storage_aging_weight",
-        "storage_terminal_soc",
-        "storage_terminal_constraint",
-        "storage_terminal_cost",
-        "storage_terminal_weight",
-    )
-    return {key: prepared[key] for key in keys}
 
 
 def ac_injections(
     storage_units: list,
-    b: cp.Variable,
+    b: cp.Expression,
     b_q: cp.Variable,
     ext_to_int: dict,
     *,
@@ -467,7 +446,7 @@ def ac_injections(
 
 def dc_injections(
     storage_units: list,
-    b: cp.Variable,
+    b: cp.Expression,
     ext_to_int: dict,
     *,
     nb: int | None = None,
@@ -487,7 +466,7 @@ def dc_injections(
 
 def ac_operating_constraints(
     storage_units: list,
-    b: cp.Variable,
+    b: cp.Expression,
     b_q: cp.Variable,
     soc: cp.Variable,
     *,
@@ -495,20 +474,23 @@ def ac_operating_constraints(
     use_soc: bool = False,
 ) -> list:
     """AC inverter circle and per-step state-of-charge bounds."""
-    data = _storage_static_data(storage_units)
+    rating = _values(storage_units, "apparent_power_rating")
+    capacity = _values(storage_units, "capacity")
     if normalize_limits:
         constraints = _normalized_capability_constraints(
-            b, b_q, data["storage_apparent_power_rating"], use_soc
+            b, b_q, rating, use_soc
         )
+    elif use_soc:
+        constraints = [_inverter_cone(b, b_q, rating)]
     else:
         constraints = [
             cp.sum_squares(cp.vstack([b[s], b_q[s]]))
-            <= data["storage_apparent_power_rating"][s] ** 2
+            <= rating[s] ** 2
             for s in range(len(storage_units))
         ]
     constraints += [
         soc >= 0.0,
-        soc <= data["storage_capacity"],
+        soc <= capacity,
     ]
     return constraints
 
@@ -518,18 +500,30 @@ def vectorized_ac_operating_constraints(
     use_soc: bool = False,
 ) -> list:
     """Time-last inverter circles and post-step energy bounds."""
-    data = _storage_static_data(storage_units)
+    rating = _values(storage_units, "apparent_power_rating")
+    capacity = _values(storage_units, "capacity")
     if normalize_limits:
         capability = _normalized_capability_constraints(
-            b, b_q, data["storage_apparent_power_rating"][:, None], use_soc
+            b, b_q, rating[:, None], use_soc
         )
+    elif use_soc:
+        capability = [_inverter_cone(b, b_q, rating[:, None])]
     else:
         capability = [cp.square(b) + cp.square(b_q)
-                      <= data["storage_apparent_power_rating"][:, None] ** 2]
+                      <= rating[:, None] ** 2]
     return capability + [
         soc[:, 1:] >= 0,
-        soc[:, 1:] <= data["storage_capacity"][:, None],
+        soc[:, 1:] <= capacity[:, None],
     ]
+
+
+def _inverter_cone(
+    b: cp.Expression, b_q: cp.Expression, rating: float | np.ndarray,
+) -> cp.SOC:
+    """One cone per inverter and interval, with net power in the two channels."""
+    channels = cp.vstack([cp.vec(b, order="F"), cp.vec(b_q, order="F")])
+    radii = np.broadcast_to(rating, b.shape).reshape(-1, order="F")
+    return cp.SOC(radii, channels, axis=0)
 
 
 def _normalized_capability_constraints(
@@ -538,46 +532,24 @@ def _normalized_capability_constraints(
     """Represent the existing disk in rating-normalized, dimensionless power."""
     p_unit, q_unit = cp.multiply(1 / rating, b), cp.multiply(1 / rating, b_q)
     if use_soc:
-        channels = cp.vstack([cp.vec(p_unit, order="F"), cp.vec(q_unit, order="F")])
-        return [cp.SOC(np.ones(b.size), channels, axis=0)]
+        return [_inverter_cone(p_unit, q_unit, 1.)]
     return [cp.square(p_unit) + cp.square(q_unit) <= 1]
 
 
 def dc_operating_constraints(
     storage_units: list,
-    b: cp.Variable,
+    b: cp.Expression,
     soc: cp.Variable,
 ) -> list:
     """DC real-power box and per-step state-of-charge bounds."""
-    data = _storage_static_data(storage_units)
-    rating = data["storage_apparent_power_rating"]
+    rating = _values(storage_units, "apparent_power_rating")
+    capacity = _values(storage_units, "capacity")
     return [
         b >= -rating,
         b <= rating,
         soc >= 0.0,
-        soc <= data["storage_capacity"],
+        soc <= capacity,
     ]
-
-
-def _soc_dynamics_constraints(
-    storage_units: list,
-    b_list: list,
-    soc_list: list,
-    delta: float,
-) -> list:
-    """Initial transition and cross-step ideal-storage SoC dynamics."""
-    initial_soc = _storage_static_data(storage_units)["storage_initial_soc"]
-    constraints = []
-    for s in range(len(storage_units)):
-        constraints.append(
-            soc_list[0][s] == initial_soc[s] - b_list[0][s] * float(delta)
-        )
-        for t in range(1, len(b_list)):
-            constraints.append(
-                soc_list[t][s]
-                == soc_list[t - 1][s] - b_list[t][s] * float(delta)
-            )
-    return constraints
 
 
 def _terminal_soc_constraints(
@@ -594,59 +566,108 @@ def _terminal_soc_constraints(
     return constraints
 
 
-def coupling_constraints(
-    storage_units: list,
-    b_list: list,
-    soc_list: list,
-    delta: float,
-) -> list:
-    """Storage horizon constraints: SoC dynamics and terminal boundaries."""
-    constraints = _soc_dynamics_constraints(
-        storage_units, b_list, soc_list, delta
+def stored_energy_change(charge, discharge, eta_ch, eta_dis, delta):
+    """Stored energy gained during charging minus energy withdrawn during discharge."""
+    return delta * (cp.multiply(eta_ch, charge) - cp.multiply(1 / eta_dis, discharge))
+
+
+def _soc_transition(previous, following, power, delta, data, charge=None, discharge=None):
+    """Energy balance for one interval or a time-last horizon."""
+    if charge is None:
+        return [following == previous - delta * power]
+    lossy = data["storage_loss_indices"]
+    ideal = data["storage_ideal_indices"]
+    retention, eta_ch, eta_dis = (
+        data[key][lossy] for key in
+        ("storage_retention", "storage_charge_efficiency", "storage_discharge_efficiency")
     )
-    constraints += _terminal_soc_constraints(storage_units, soc_list[-1])
-    return constraints
-
-
-def vectorized_coupling_constraints(
-    storage_units: list,
-    power: cp.Variable,
-    soc: cp.Variable,
-    delta: float,
-) -> list[cp.Constraint]:
-    """Time-last ideal-storage recurrence and terminal policy."""
-    initial_soc = _storage_static_data(storage_units)["storage_initial_soc"]
-    constraints: list[cp.Constraint] = [
-        soc[:, 0] == initial_soc,
-        soc[:, 1:] == soc[:, :-1] - cp.multiply(float(delta), power),
+    if charge.ndim == 2:
+        retention, eta_ch, eta_dis = retention[:, None], eta_ch[:, None], eta_dis[:, None]
+    constraints = [
+        following[lossy] == cp.multiply(retention, previous[lossy])
+        + stored_energy_change(charge, discharge, eta_ch, eta_dis, delta)
     ]
-    constraints += _terminal_soc_constraints(storage_units, soc[:, -1])
+    if ideal.size:
+        constraints.append(following[ideal] == previous[ideal] - delta * power)
     return constraints
 
 
-def storage_cost_expr(storage_units: list, b: cp.Variable) -> cp.Expression:
-    """L1 cycling cost rate; integration is owned by shared assembly."""
-    weights = _storage_static_data(storage_units)["storage_aging_weight"]
-    # A zero-weight abs still creates an unpenalized auxiliary in DNLP.
-    active = weights > 0.0
-    if not np.any(active):
-        # Retain the power dependency so an unavailable primal reports no cost.
-        return 0.0 * cp.sum(b)
-    return cp.sum(cp.multiply(weights[active], cp.abs(b[active])))
+def net_power(variables, data):
+    """Grid injections in fleet order, using only each device's native power variables."""
+    if "p_ch" not in variables:
+        return variables["b"]
+    split_net = variables["p_dis"] - variables["p_ch"]
+    if "b" not in variables:
+        return split_net
+    stack = cp.hstack if split_net.ndim == 1 else cp.vstack
+    return stack([variables["b"], split_net])[data["storage_power_order"]]
 
 
-def vectorized_storage_cost_rate(
-    storage_units: list,
-    power: cp.Variable,
-) -> cp.Expression:
-    """Return the time-last L1 cycling cost rate for every interval."""
-    weights = _storage_static_data(storage_units)["storage_aging_weight"]
-    active = weights > 0.0
-    if not np.any(active):
+def coupling_constraints(storage_units, b_list, soc_list, delta, *, data=None,
+                         p_ch=None, p_dis=None):
+    """Stepwise state of charge, including the first transition and terminal target."""
+    if data is None and p_ch is not None:
+        data = _loss_parameters(storage_units, delta)
+    previous = _values(storage_units, "initial_soc")
+    constraints = []
+    for t, soc in enumerate(soc_list):
+        constraints.extend(_soc_transition(
+            previous, soc, None if b_list is None else b_list[t], delta, data,
+            None if p_ch is None else p_ch[t], None if p_dis is None else p_dis[t],
+        ))
+        previous = soc
+    return constraints + _terminal_soc_constraints(storage_units, soc_list[-1])
+
+
+def vectorized_coupling_constraints(storage_units, power, soc, delta, *, data=None,
+                                    p_ch=None, p_dis=None):
+    """Time-last energy balances between consecutive state-of-charge boundaries."""
+    if data is None and p_ch is not None:
+        data = _loss_parameters(storage_units, delta)
+    return [
+        soc[:, 0] == _values(storage_units, "initial_soc"),
+        *_soc_transition(soc[:, :-1], soc[:, 1:], power, delta, data, p_ch, p_dis),
+        *_terminal_soc_constraints(storage_units, soc[:, -1]),
+    ]
+
+
+def _signed_cost_rate(weights, power):
+    active = weights > 0
+    if not active.any():
+        # Keep the dependency for unsolved costs without adding an absolute-value epigraph.
         return 0.0 * cp.sum(power, axis=0)
-    return cp.sum(
-        cp.multiply(weights[active, np.newaxis], cp.abs(power[active, :])), axis=0
-    )
+    prices = weights[active] if power.ndim == 1 else weights[active, None]
+    return cp.sum(cp.multiply(prices, cp.abs(power[active])), axis=0)
+
+
+def storage_cost_expr(storage_units, power):
+    """Signed-power cycling cost for ideal storage, per step or time-last."""
+    return _signed_cost_rate(_values(storage_units, "aging_weight"), power)
+
+
+def _cycling_prices(data):
+    """Per-device prices on the physical leaves used by the cycling cost."""
+    weights = data["storage_aging_weight"]
+    if "storage_loss_indices" not in data:
+        return {"b": weights}
+    indices = data["storage_loss_indices"]
+    ideal = data["storage_ideal_indices"]
+    prices = {"b": weights[ideal]} if ideal.size else {}
+    throughput = weights[indices]
+    return {**prices, "p_ch": throughput, "p_dis": throughput}
+
+
+def cycling_cost_rate(prices, variables):
+    """Sum the signed-power cost for ideal units and throughput cost for lossy units."""
+    terms = []
+    for name, weights in prices.items():
+        power = variables[name]
+        if name == "b":
+            terms.append(_signed_cost_rate(weights, power))
+        else:
+            price = weights if power.ndim == 1 else weights[:, None]
+            terms.append(cp.sum(cp.multiply(price, power), axis=0))
+    return sum(terms[1:], start=terms[0])
 
 
 def terminal_cost_expr(
@@ -682,4 +703,79 @@ def _terminal_deviation_values(
         np.isfinite(targets),
         terminal_soc - targets,
         np.nan,
+    )
+
+
+def _conversion_loss_values(
+    p_ch: np.ndarray,
+    p_dis: np.ndarray,
+    charge_efficiency: np.ndarray,
+    discharge_efficiency: np.ndarray,
+    delta: float,
+) -> np.ndarray:
+    """Charge/discharge conversion loss per interval (MWh)."""
+    return delta * (
+        (1.0 - charge_efficiency) * p_ch
+        + (1.0 / discharge_efficiency - 1.0) * p_dis
+    )
+
+
+def _self_discharge_values(
+    initial_soc: np.ndarray,
+    soc: np.ndarray,
+    retention: np.ndarray,
+) -> np.ndarray:
+    """Self-discharge per interval (MWh) from start-of-interval energy.
+
+    ``soc`` holds post-step values: (ns,) single-step or (T, ns) multistep.
+    """
+    soc = np.asarray(soc, dtype=float)
+    start = (
+        initial_soc
+        if soc.ndim == 1
+        else np.vstack([initial_soc[np.newaxis, :], soc[:-1]])
+    )
+    return (1.0 - retention) * start
+
+
+# ---------------------------------------------------------------------------
+# Simultaneous-operation check
+# ---------------------------------------------------------------------------
+
+# Engineering tolerance for material simultaneous operation (plan Section 5).
+SPLIT_TOLERANCE_MW = 1e-3
+
+
+class SimultaneousOperationError(RuntimeError):
+    """Lossy storage charges and discharges simultaneously above tolerance.
+
+    The complete extracted results are attached as ``results`` so the
+    solution remains available for inspection.
+    """
+
+    def __init__(self, message: str, results: dict):
+        super().__init__(message)
+        self.results = results
+
+
+def _check_simultaneous_operation(results: dict) -> None:
+    """Raise if any unit's min(p_ch, p_dis) exceeds SPLIT_TOLERANCE_MW."""
+    if results.get("storage_split") is None:
+        return
+    split = np.asarray(results["storage_split"], dtype=float)
+    material = split > SPLIT_TOLERANCE_MW
+    if not np.any(material):
+        return
+    index = np.unravel_index(np.argmax(split), split.shape)
+    unit = str(results["storage_device_ids"][index[-1]])
+    where = f"interval {index[0]}" if split.ndim == 2 else "the single step"
+    raise SimultaneousOperationError(
+        f"lossy storage charges and discharges simultaneously in "
+        f"{int(np.sum(material))} unit-interval(s); the largest is unit "
+        f"{unit!r} at {where}, min(p_ch, p_dis) = {split[index]:.6g} MW > "
+        f"{SPLIT_TOLERANCE_MW:g} MW. Throughput regularization excludes this "
+        "only under the assumptions of plans/milestone-18-lossy-storage.md, "
+        "Section 4 (for example, curtailment headroom for surplus energy). "
+        "The extracted results are attached as exc.results.",
+        results,
     )

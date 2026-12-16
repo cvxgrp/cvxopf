@@ -24,7 +24,7 @@ from cvxopf import (
     OPFOptions,
     OuterPlanRecord,
     ShiftedRecoveryConfig,
-    StorageUnitIdeal,
+    Storage,
     ExecutedIntervalRecord,
     gen_from_matpower,
 )
@@ -34,7 +34,7 @@ from cvxopf.testcases import case9
 def _inputs(**overrides):
     case = case9()
     load = Load(5, 90.0, "load-5", q_load_mvar=30.0)
-    storage = StorageUnitIdeal(
+    storage = Storage(
         bus=7,
         apparent_power_rating=125.0,
         capacity=1_000.0,
@@ -512,6 +512,12 @@ class TestSolveConfiguration:
 
 
 class TestInputs:
+    def test_unified_storage_requires_ideal_parameters_for_hierarchy(self):
+        battery = Storage(7, 10, 20, 10, device_id="battery")
+        assert _inputs(storage=(battery,)).storage == (battery,)
+        with pytest.raises(ValueError, match="requires ideal storage"):
+            _inputs(storage=(replace(battery, self_discharge_per_month=0.01),))
+
     def test_inputs_copy_case_options_devices_and_frames(self):
         case = case9()
         frame = pd.DataFrame([[90.0], [95.0]], columns=["load-5"])
@@ -537,10 +543,10 @@ class TestInputs:
             _inputs(options=OPFOptions(enforce_branch_limits=False))
 
     def test_storage_identity_is_required_and_unique(self):
-        missing = StorageUnitIdeal(7, 10.0, 20.0, 10.0)
+        missing = Storage(7, 10.0, 20.0, 10.0)
         with pytest.raises(ValueError, match=r"storage\[0\].device_id"):
             _inputs(storage=(missing,))
-        duplicate = StorageUnitIdeal(7, 10.0, 20.0, 10.0, device_id="battery-7")
+        duplicate = Storage(7, 10.0, 20.0, 10.0, device_id="battery-7")
         with pytest.raises(ValueError, match="must be unique"):
             _inputs(storage=(_inputs().storage[0], duplicate))
 

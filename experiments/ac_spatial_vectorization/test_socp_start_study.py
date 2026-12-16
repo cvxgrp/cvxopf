@@ -13,7 +13,7 @@ import cvxpy as cp
 import numpy as np
 import pytest
 
-from cvxopf import Load, NondispatchableUnit, OPFOptions, StorageUnitIdeal
+from cvxopf import Load, NondispatchableUnit, OPFOptions, Storage
 from cvxopf.testcases import case9
 from experiments.case118_tracy_2021 import e3_prepared
 
@@ -31,7 +31,7 @@ def donor_fixture():
         case=case9(), formulation="ac", T=2, automatic_sparse_dispatch=False,
         loads=[Load(bus=5, device_id="load", p_load_mw=50, q_load_mvar=10, shedding_cost_per_mwh=5000)],
         nondispatchable=[NondispatchableUnit(bus=7, p_available=30, apparent_power_rating=40, device_id="pv")],
-        storage=[StorageUnitIdeal(bus=5, apparent_power_rating=20, capacity=50, initial_soc=12,
+        storage=[Storage(bus=5, apparent_power_rating=20, capacity=50, initial_soc=12,
                                   terminal_constraint="equality", terminal_soc=10, device_id="battery")],
         options=OPFOptions(numerical_preparation=e3_prepared.policy("ac", "component_first")),
     )

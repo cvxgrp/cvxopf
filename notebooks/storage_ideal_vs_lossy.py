@@ -22,17 +22,15 @@ def _():
     import numpy as np
     import pandas as pd
 
-    from cvxopf import gen_from_matpower, max_generation_marginal_cost
+    from cvxopf import SimultaneousOperationError, Storage, gen_from_matpower, max_generation_marginal_cost
     from cvxopf.load import loads_from_matpower
-    from cvxopf.problem import build_opf_multistep, StorageUnitIdeal
+    from cvxopf.problem import build_opf_multistep
     from cvxopf.results import extract_results
-    from cvxopf.storage_lossy import SimultaneousOperationError, StorageUnitLossy
     from cvxopf.testcases import case9, case14, case30, case39
 
     return (
         SimultaneousOperationError,
-        StorageUnitIdeal,
-        StorageUnitLossy,
+        Storage,
         build_opf_multistep,
         case14,
         case30,
@@ -57,8 +55,8 @@ def _(mo):
     mo.md(r"""
     # Ideal vs lossy battery
 
-    Solves the same 24-hour dispatch twice, once with a `StorageUnitIdeal`
-    and once with a `StorageUnitLossy`.
+    Solves the same 24-hour dispatch twice with `Storage`. The second battery
+    includes conversion losses and self-discharge.
 
     - Load follows one sinusoidal day
     - Both batteries start half full and must end half full
@@ -206,8 +204,7 @@ def _(
     Pd_base,
     Qd_base,
     SimultaneousOperationError,
-    StorageUnitIdeal,
-    StorageUnitLossy,
+    Storage,
     build_opf_multistep,
     bus_selector,
     duration_h,
@@ -252,13 +249,13 @@ def _(
     )
     _eta = round_trip.value ** 0.5
     _devices = {
-        "ideal": dict(storage=[StorageUnitIdeal(**_shared)]),
-        "lossy": dict(lossy_storage=[StorageUnitLossy(
+        "ideal": Storage(**_shared),
+        "lossy": Storage(
             **_shared,
             charge_efficiency=_eta,
             discharge_efficiency=_eta,
             self_discharge_per_month=self_discharge_pct.value / 100,
-        )]),
+        ),
     }
 
     results = {}
@@ -270,7 +267,7 @@ def _(
             _build = build_opf_multistep(
                 ppc, T=T, formulation=model_selector.value,
                 loads=_loads, df_load_p=_df_load_p, df_load_q=_df_load_q,
-                **_device,
+                storage=[_device],
             )
         _build.solve()
         if _build.prob.status not in ("optimal", "optimal_inaccurate"):
@@ -295,17 +292,11 @@ def _(np, results):
     def battery_series(kind):
         """Net power (MW), post-step SoC (MWh), and summary metrics."""
         r = results[kind]
-        if kind == "lossy":
-            b, soc = r["ls_b"][:, 0], r["ls_soc"][:, 0]
-            charged, discharged = np.sum(r["ls_p_ch"]), np.sum(r["ls_p_dis"])
-            cost = r["ls_cost"]
-            conversion_loss = np.sum(r["ls_conversion_loss"])
-            self_discharge = np.sum(r["ls_self_discharge"])
-        else:
-            b, soc = r["b"][:, 0], r["soc"][:, 0]
-            charged, discharged = np.sum(np.maximum(-b, 0)), np.sum(np.maximum(b, 0))
-            cost = r["storage_cost"]
-            conversion_loss = self_discharge = 0.0
+        b, soc = r["b"][:, 0], r["soc"][:, 0]
+        charged, discharged = np.sum(r["p_ch"]), np.sum(r["p_dis"])
+        cost = r["storage_cost"]
+        conversion_loss = np.sum(r["storage_conversion_loss"])
+        self_discharge = np.sum(r["storage_self_discharge"])
         metrics = {
             "Objective ($)": r["objective"],
             "Battery cost ($)": cost,
@@ -335,7 +326,7 @@ def _(mo, np, results, series, shedding_cost, split_message):
         f"{_lossy[name] - _ideal[name]:+,.2f} | {_percent(name)} |"
         for name in _ideal
     )
-    _split = float(np.max(results["lossy"]["ls_split"]))
+    _split = float(np.max(results["lossy"]["storage_split"]))
     _items = [
         mo.md(
             "| Metric | Ideal | Lossy | Lossy - ideal | Change |\n"
